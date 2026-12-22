@@ -3,12 +3,14 @@
 随听音乐是一款基于 NOIR LUXE 深度定制的个人音乐 App（Android）。
 
 - 当前版本：**V1.0.1**
-- 安装包：`apk/随听音乐_V1.0.1.apk`（也可在 [Releases](../../releases) 中下载）
+- 安装包：`apk/随听音乐_V1.0.1.apk`
+- Release 附件：`SuiTing-Music-v1.0.1.apk`（见 [Releases](../../releases)）
 
 ## 安装说明
 
 - 若手机中已安装旧版 NOIR LUXE 或旧签名版本，请先卸载旧版，再安装本安装包。
 - 应用包名为 `com.dodoxo.noirluxe`（沿用原包名，未改动）。
+- 注意：GitHub 发布的安装包使用新的签名证书，与早期桌面版签名不同，二者不能互相覆盖安装。
 
 ## 版本记录
 
