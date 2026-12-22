@@ -5,7 +5,7 @@
 （versionCode 9）
 
 **设置 → 检查新版本**
-- 设置页新增「检查新版本」，显示当前版本号；点击请求 GitHub 仓库 `miaomiao6163/suiting-music` 的最新 Release（API 失败时自动改读 releases/latest 跳转地址兜底）
+- 设置页新增「检查新版本」，显示当前版本号；点击请求 GitHub 仓库 `miaomiao6163/suiting-music` 的最新 Release（API 失败时依次兜底：项目 Pages 上的 `docs/latest.json` 更新源 → releases/latest 跳转地址，避免 GitHub API 匿名限流导致检查失败）
 - 有更新：弹出「发现新版本 Vx」弹窗（当前版本 → 最新版本、更新说明、平台对应的更新提示）；点「立即更新」：安卓用原生 `openExternal` 在浏览器打开 APK 下载地址、iOS 用 Capacitor Browser 打开发布页、网页版直接刷新页面
 - 已是最新：提示「已是最新版本 V1.0.9」；检查失败：提示检查网络后重试
 

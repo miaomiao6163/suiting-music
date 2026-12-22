@@ -1,0 +1,13 @@
+{
+ "tag_name": "v1.0.9",
+ "name": "V1.0.9 · 随听音乐",
+ "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.9",
+ "body": "1. 设置 → 检查新版本（自动检测并跳转下载）\n2. 歌单详情：倒序播放 / 分享歌单 / 歌单内搜索 / 5 种排序 / 批量管理（各歌单独立）\n3. 修复下载曲目：只保留一张封面，下载同步缓存歌词，离线显示歌词\n4. 新增网页版（打开即最新）与 iOS 版",
+ "assets": [
+  {
+   "name": "SuiTing-Music-v1.0.9.apk",
+   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.9/SuiTing-Music-v1.0.9.apk",
+   "size": 5588693
+  }
+ ]
+}

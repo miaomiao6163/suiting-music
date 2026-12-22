@@ -20,6 +20,8 @@
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
+  // 兜底更新源：GitHub Pages 上的 latest.json（CORS 全开、不限流，每次发版同步更新），避免匿名 API 限流导致检查失败
+  const UPDATE_FEED_URL = 'https://miaomiao6163.github.io/suiting-music/latest.json';
 
   const $ = (id) => document.getElementById(id);
   const STORE_KEY = 'suiting-music-v102';
@@ -2784,7 +2786,12 @@
       const j = await httpJSON(UPDATE_API_URL, { headers: { 'Accept': 'application/vnd.github+json' } }, 12000);
       if (j && j.tag_name) return j;
     } catch (_) {}
-    // 兜底：直接读 releases/latest 的跳转地址（不依赖 GitHub API 限额）
+    // 兜底 1：项目 Pages 上的 latest.json（不依赖 API 限额，浏览器直接可读）
+    try {
+      const fj = await httpJSON(UPDATE_FEED_URL, { cache: 'no-store' }, 10000);
+      if (fj && fj.tag_name) return fj;
+    } catch (_) {}
+    // 兜底 2：直接读 releases/latest 的跳转地址（不依赖 GitHub API 限额）
     try {
       const res = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('timeout')), 12000);

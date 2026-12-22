@@ -14,7 +14,7 @@
 - App 里：**我的 → 右上角齿轮（设置）→ 检查新版本**。会请求 GitHub 仓库最新 Release：
   - 有更新：弹出更新说明，「立即更新」在浏览器打开最新安装包下载（覆盖安装不丢数据）；
   - 已是最新：提示「已是最新版本」。
-- 发布新版本流程：把新 APK 传到本仓库 Releases，tag 用 `v1.0.10` 这种格式（versionName 同步改大），旧版 App 点「检查新版本」即可发现并按提示下载。
+- 发布新版本流程：把新 APK 传到本仓库 Releases，tag 用 `v1.0.10` 这种格式（versionName 同步改大），**同时把 `docs/latest.json` 里的 `tag_name` / `html_url` / `body` / `assets` 改成新版本**（Pages 上的兜底更新源，避免 GitHub API 匿名限流）；旧版 App 点「检查新版本」即可发现并按提示下载。
 - 网页版无需更新：每次打开都是 GitHub Pages 上部署的最新版本。
 
 ## 安装说明
