@@ -1,0 +1,48 @@
+name: Build iOS (unsigned IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor dependencies
+        working-directory: ios
+        run: npm install --no-audit --no-fund
+
+      - name: Sync web assets into iOS project
+        working-directory: ios
+        run: npx cap sync ios
+
+      - name: Install CocoaPods
+        working-directory: ios/ios/App
+        run: pod install
+
+      - name: Build App (no code signing) and package unsigned IPA
+        working-directory: ios/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -sdk iphoneos -configuration Release \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry SuiTing-Music-unsigned.ipa Payload
+          ls -la SuiTing-Music-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuiTing-Music-iOS-unsigned-ipa
+          path: ios/ios/App/SuiTing-Music-unsigned.ipa

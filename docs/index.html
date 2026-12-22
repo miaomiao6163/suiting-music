@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="apple-touch-fullscreen" content="yes" />
+  <meta name="theme-color" content="#08080c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="随听音乐" />
+  <title>随听音乐</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css?v=109" />
+  <style>html,body{background:#000;}</style>
+</head>
+<body>
+  <!-- 开屏：纯黑底 + 居中随听 logo（无文字、无放大动画） -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <img class="splash-logo" src="icons/icon-512.png" alt="" />
+  </div>
+
+  <!-- App 全局背景图（设置里选的自定义背景会铺满整个 App：随听 / 搜索 / 我的 / 播放页 / 歌单页） -->
+  <div id="app-bg" class="app-bg" aria-hidden="true"></div>
+
+  <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <div id="app">
+
+    <!-- ===================== 随听（上下滑刷歌） ===================== -->
+    <section id="view-feed" class="view active" aria-label="随听">
+      <header class="feed-top">
+        <div class="mode-select" id="mode-select" role="tablist">
+          <div class="mode-row mode-row-main" id="mode-chips" role="tablist">
+            <button type="button" class="mode-chip active" data-mode="pop">默认</button>
+            <button type="button" class="mode-chip" data-mode="familiar">熟悉</button>
+            <button type="button" class="mode-chip" data-mode="fresh">新鲜</button>
+          </div>
+          <div class="mode-row mode-row-sub" id="mode-chips-sub">
+            <button type="button" class="mode-chip mode-chip-sub" data-mode="game">打游戏</button>
+            <button type="button" class="mode-chip mode-chip-sub" data-mode="fit">动感健身</button>
+            <button type="button" class="mode-chip mode-chip-sub" data-mode="jp">日语</button>
+          </div>
+        </div>
+        <button type="button" id="feed-refresh" class="feed-refresh" aria-label="换一批">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </header>
+
+      <div id="feed-stage" class="feed-stage">
+        <div id="feed-track" class="feed-track"></div>
+        <div id="feed-loading" class="feed-loading">
+          <div class="spinner"></div>
+          <div id="feed-loading-text">正在为「默认」挑选歌曲…</div>
+        </div>
+        <div id="feed-hint" class="feed-hint"></div>
+        <button type="button" id="feed-tap-play" class="feed-tap-play hidden">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+          <span>点击播放</span>
+        </button>
+      </div>
+      <div id="feed-play-row" class="feed-play-row">
+        <button type="button" id="feed-comment-btn" class="feed-side-act" aria-label="评论">
+          <svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor"><path d="M12 3.5c-4.97 0-9 3.4-9 7.6 0 2.13 1.03 4.05 2.68 5.4-.13 1.2-.63 2.5-1.55 3.5 1.86-.16 3.6-.86 4.85-1.85.95.35 1.98.55 3.02.55 4.97 0 9-3.4 9-7.6s-4.03-7.6-9-7.6Zm-3.6 8.9a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.6 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.6 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z"/></svg>
+        </button>
+        <button type="button" id="feed-play-btn" class="feed-play-btn" aria-label="播放/暂停">
+          <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+        </button>
+        <button type="button" id="feed-share-btn" class="feed-side-act" aria-label="分享">
+          <svg viewBox="0 0 24 24" width="27" height="27" fill="currentColor"><path d="M13.2 5.2c0-1.06 1.27-1.6 2.03-.86l7.1 7.06c.48.48.48 1.26 0 1.74l-7.1 7.06c-.76.75-2.03.2-2.03-.86v-3.02c-4.76.04-7.9 1.6-10.2 5.1-.5.77-1.74.42-1.72-.5.14-5.72 3.68-10.2 11.92-10.72V5.2Z"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================== 搜索 ===================== -->
+    <section id="view-search" class="view" aria-label="搜索">
+      <header class="page-head search-head">
+        <div class="search-box" id="search-box">
+          <svg class="s-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+          <input id="search-input" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="搜索歌曲 / 歌手 / 歌单" />
+          <button type="button" id="search-paste-btn" class="search-mini-btn">搜索</button>
+          <button type="button" id="clear-search-btn" class="search-mini-btn hidden" aria-label="清空">✕</button>
+        </div>
+      </header>
+
+      <div class="source-chips" id="source-chips" role="tablist">
+        <button type="button" class="src-chip active" data-source="all">全部</button>
+        <button type="button" class="src-chip" data-source="qishui">汽水音乐</button>
+        <button type="button" class="src-chip" data-source="netease">网易云</button>
+        <button type="button" class="src-chip" data-source="qq">QQ音乐</button>
+        <button type="button" class="src-chip" data-source="kuwo">酷我</button>
+        <button type="button" class="src-chip" data-source="kugou">酷狗</button>
+      </div>
+
+      <div id="search-status" class="search-status"></div>
+      <div id="search-results" class="search-results scroll-y"></div>
+    </section>
+
+    <!-- ===================== 我的 ===================== -->
+    <section id="view-mine" class="view" aria-label="我的">
+      <header class="page-head mine-head">
+        <h1 class="page-title">我的音乐</h1>
+        <div class="mine-actions">
+          <button type="button" id="btn-import" class="ghost-btn">导入</button>
+          <button type="button" id="btn-create-pl" class="ghost-btn">＋ 创建</button>
+          <button type="button" id="btn-settings" class="mine-gear" aria-label="设置">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="mine-tabs" id="mine-tabs" role="tablist">
+        <button type="button" class="mine-tab active" data-mt="pl">歌单</button>
+        <button type="button" class="mine-tab" data-mt="dl">下载</button>
+        <button type="button" class="mine-tab" data-mt="video">视频</button>
+      </div>
+
+      <div class="mine-scroll scroll-y">
+        <div class="mine-pane active" id="mine-pane-pl">
+        <div class="like-card" id="mine-likes">
+          <div class="like-card-art">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 20.5s-7.5-4.8-9.5-9.2C.9 7.8 3.2 4.5 6.8 4.5c2.1 0 3.7 1.1 5.2 2.8 1.5-1.7 3.1-2.8 5.2-2.8 3.6 0 5.9 3.3 4.3 6.8-2 4.4-9.5 9.2-9.5 9.2Z"/></svg>
+            <div class="like-card-glow"></div>
+          </div>
+          <div class="like-card-meta">
+            <b>我的喜欢</b>
+            <span id="likes-count">0 首</span>
+          </div>
+          <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+        </div>
+
+        <div class="section-head">
+          <span>歌单分类</span>
+          <span id="playlist-count" class="section-sub"></span>
+        </div>
+        <div id="playlist-grid" class="playlist-grid"></div>
+
+        <div class="section-head">
+          <span>最近播放</span>
+          <button type="button" id="clear-history-btn" class="link-btn">清空</button>
+        </div>
+        <div id="recent-list" class="track-list"></div>
+
+        <div class="section-head">
+          <span>本地音乐</span>
+          <label class="link-btn" for="local-file-input">添加本地文件</label>
+          <input id="local-file-input" type="file" accept="audio/*" multiple hidden />
+        </div>
+        <div id="local-list" class="track-list"></div>
+
+        <div class="quality-line">
+          <span>播放音质</span>
+          <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
+        </div>
+
+        <div class="mine-foot">随听音乐 · V1.0.9</div>
+        </div>
+
+        <div class="mine-pane" id="mine-pane-dl">
+          <div class="section-head"><span>下载音乐</span><span id="dl-count" class="section-sub"></span></div>
+          <div id="dl-list" class="dl-list"></div>
+        </div>
+
+        <div class="mine-pane" id="mine-pane-video">
+          <div class="section-head"><span>下载的视频</span><span id="dlv-count" class="section-sub"></span></div>
+          <div id="dlv-list" class="dl-list"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== 迷你播放条 ===================== -->
+  <div id="mini-player" class="mini-player hidden">
+    <div class="mini-progress"><div id="mini-progress-fill"></div></div>
+    <div class="mini-inner">
+      <button type="button" id="mini-open" class="mini-open" aria-label="打开播放页">
+        <div class="mini-cover-wrap"><img id="mini-cover" alt="" /></div>
+        <div class="mini-meta">
+          <b id="mini-title">未在播放</b>
+          <span id="mini-artist"></span>
+        </div>
+      </button>
+      <button type="button" id="mini-play" class="mini-btn" aria-label="播放/暂停"></button>
+      <button type="button" id="mini-next" class="mini-btn" aria-label="下一首">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5 5.5v13l9.5-6.5L5 5.5Zm11.5 0H19v13h-2.5v-13Z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================== 底部导航 ===================== -->
+  <nav id="dock" class="dock" aria-label="主导航">
+    <button type="button" class="dock-item active" data-nav="feed">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      <span>随听</span>
+    </button>
+    <button type="button" class="dock-item" data-nav="search">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      <span>搜索</span>
+    </button>
+    <button type="button" class="dock-item" data-nav="mine">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.8 4-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/></svg>
+      <span>我的</span>
+    </button>
+  </nav>
+
+  <!-- ===================== 全屏播放 / 歌词页 ===================== -->
+  <div id="player" class="player hidden" aria-label="播放页">
+    <div id="player-bg" class="player-bg"></div>
+    <div class="player-shade"></div>
+
+    <header class="player-top">
+      <button type="button" id="player-close" class="p-icon-btn" aria-label="收起">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="player-top-meta">
+        <b id="player-top-title"></b>
+        <span id="player-top-artist"></span>
+      </div>
+      <button type="button" id="player-like" class="p-icon-btn" aria-label="喜欢"></button>
+    </header>
+
+    <div class="player-body" id="player-body">
+      <div class="player-cover-wrap" id="player-cover-wrap">
+        <img id="player-cover" alt="" />
+        <div class="player-cover-tags">
+          <span id="player-source-badge" class="tag src-tag"></span>
+          <span id="player-quality-badge" class="tag"></span>
+        </div>
+      </div>
+      <div id="player-lyrics" class="player-lyrics"></div>
+    </div>
+
+    <footer class="player-bottom">
+      <div class="seek-row">
+        <span id="time-current" class="t-num">00:00</span>
+        <div class="seek-bar" id="seek-bar" role="slider">
+          <div class="seek-track"><div class="seek-fill" id="seek-fill"></div></div>
+          <div class="seek-thumb" id="seek-thumb"></div>
+        </div>
+        <span id="time-total" class="t-num">00:00</span>
+      </div>
+      <!-- V1.0.7：播放键左侧「☰ 三条杠 = 更多」，右侧「评论」 -->
+      <div class="player-controls">
+        <button type="button" id="player-more" class="p-ctl p-hamburger" aria-label="更多">
+          <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <button type="button" id="player-prev" class="p-ctl" aria-label="上一首">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M19 5.5v13L9.5 12 19 5.5ZM7.5 5.5H5v13h2.5v-13Z"/></svg>
+        </button>
+        <button type="button" id="player-play" class="p-ctl p-play" aria-label="播放/暂停"></button>
+        <button type="button" id="player-next" class="p-ctl" aria-label="下一首">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M5 5.5v13l9.5-6.5L5 5.5Zm11.5 0H19v13h-2.5v-13Z"/></svg>
+        </button>
+        <button type="button" id="player-comments" class="p-ctl" aria-label="评论">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.7-4.7A8.3 8.3 0 0 1 3.6 11.5a8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 8.4 8.4Z"/></svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ===================== 歌单详情（V1.0.9：分享 / 搜索 / 排序 / 倒序播放 / 批量管理） ===================== -->
+  <div id="playlist-detail" class="sheet-page hidden">
+    <header class="sheet-page-head">
+      <button type="button" id="pd-back" class="p-icon-btn" aria-label="返回">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg>
+      </button>
+      <div class="sheet-page-title"><b id="pd-title"></b><span id="pd-sub"></span></div>
+      <div class="pd-head-acts">
+        <button type="button" id="pd-share-btn" class="p-icon-btn" aria-label="分享歌单">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+        </button>
+        <button type="button" id="pd-search-btn" class="p-icon-btn" aria-label="搜索歌单">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        </button>
+        <button type="button" id="pd-sort-btn" class="p-icon-btn" aria-label="排序">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V4"/><path d="m4.5 7.5 3.5-3.5 3.5 3.5"/><path d="M16 4v16"/><path d="m12.5 16.5 3.5 3.5 3.5-3.5"/></svg>
+        </button>
+        <button type="button" id="pd-more" class="p-icon-btn" aria-label="更多">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="pd-actions">
+      <button type="button" id="pd-play-all" class="primary-btn pd-btn-play"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 4.8v14.4L19 12 7 4.8Z"/></svg>播放全部</button>
+      <button type="button" id="pd-play-rev" class="ghost-btn pd-btn-sm">倒序播放</button>
+      <button type="button" id="pd-batch-btn" class="ghost-btn pd-btn-sm">批量管理</button>
+      <button type="button" id="pd-rename" class="ghost-btn pd-btn-sm">重命名</button>
+      <button type="button" id="pd-delete" class="ghost-btn pd-btn-sm danger">删除</button>
+    </div>
+    <div id="pd-search-bar" class="pd-search-bar hidden">
+      <div class="pd-search-box">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input id="pd-search-input" type="search" placeholder="搜索歌单内的歌曲、歌手" autocomplete="off" />
+        <button type="button" id="pd-search-clear" class="pd-search-clear" aria-label="清空">✕</button>
+      </div>
+    </div>
+    <div id="pd-sort-line" class="pd-sort-line hidden">
+      <span id="pd-sort-label"></span>
+      <button type="button" id="pd-sort-reset">恢复默认</button>
+    </div>
+    <div id="pd-batch-head" class="pd-batch-head hidden">
+      <button type="button" id="pd-sel-all" class="pd-sel-all"><span class="pd-check" id="pd-sel-all-box"></span><span id="pd-sel-all-txt">全选</span></button>
+      <span id="pd-sel-count" class="pd-sel-count">已选 0 首</span>
+      <button type="button" id="pd-batch-done" class="pd-batch-done">完成</button>
+    </div>
+    <div id="pd-list" class="track-list scroll-y"></div>
+    <div id="pd-batch-foot" class="pd-batch-foot hidden">
+      <button type="button" class="pd-bf-btn" data-batch-act="add">添加到歌单</button>
+      <button type="button" class="pd-bf-btn" data-batch-act="download">下载歌曲</button>
+      <button type="button" class="pd-bf-btn danger" data-batch-act="delete">删除</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：创建歌单 ===================== -->
+  <div id="modal-create" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="modal-create-title">新建歌单分类</h3>
+      <input id="create-pl-name" class="text-input" type="text" maxlength="24" placeholder="例如：网易音乐 / QQ音乐 / 日语" autocomplete="off" />
+      <div class="modal-btns">
+        <button type="button" class="ghost-btn" data-close-modal="modal-create">取消</button>
+        <button type="button" id="create-pl-confirm" class="primary-btn">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：导入歌单 ===================== -->
+  <div id="modal-import" class="modal hidden">
+    <div class="modal-card modal-import">
+      <h3>导入音乐</h3>
+      <p class="modal-desc">粘贴歌单链接（网易云 / QQ / 汽水）或「歌名 - 歌手」列表，一键导入到歌单分类。</p>
+      <textarea id="import-input" class="text-input" rows="4" placeholder="https://music.163.com/playlist?id=...&#10;或&#10;夜に駆ける - YOASOBI&#10;时过境迁 - 苏艺馨Chency"></textarea>
+      <div class="import-target-row">
+        <label for="import-target-btn">导入到</label>
+        <div class="imp-select" id="import-target-box">
+          <button type="button" id="import-target-btn" class="imp-select-btn"><span id="import-target-label">我的喜欢</span><span class="imp-select-arrow">▾</span></button>
+          <div id="import-target-list" class="imp-select-list hidden"></div>
+        </div>
+        <select id="import-target" class="hidden" aria-hidden="true" tabindex="-1"></select>
+      </div>
+      <div id="import-new-name-row" class="hidden">
+        <input id="import-new-name" class="text-input" type="text" maxlength="24" placeholder="新分类名称，例如：日语歌单" autocomplete="off" />
+      </div>
+      <div id="import-status" class="import-status"></div>
+      <div class="modal-btns">
+        <button type="button" class="ghost-btn" data-close-modal="modal-import">取消</button>
+        <button type="button" id="import-confirm" class="primary-btn">开始导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：添加到歌单 ===================== -->
+  <div id="modal-addto" class="modal hidden">
+    <div class="modal-card">
+      <h3>添加到歌单</h3>
+      <div id="addto-list" class="addto-list"></div>
+      <div class="modal-btns">
+        <button type="button" class="ghost-btn" data-close-modal="modal-addto">关闭</button>
+        <button type="button" id="addto-new" class="primary-btn">新建歌单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：更多（播放键左侧三条杠）—— 汽水同款圆形图标行 + 播放列表 ===================== -->
+  <div id="modal-more" class="modal bottom hidden">
+    <div class="more-sheet">
+      <div class="more-grip"></div>
+      <div class="more-orbs" id="more-orbs">
+        <button type="button" class="more-orb" id="more-addto">
+          <span class="orb-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l7-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="13.5" cy="16" r="2.5"/><path d="M19 5v6M16 8h6"/></svg></span>
+          <span class="orb-label">加歌单</span>
+        </button>
+        <button type="button" class="more-orb" id="more-ringtone">
+          <span class="orb-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.4"/><path d="M12.2 8v6.2m0-6.2 3-.8v5.2"/><circle cx="10.2" cy="14.4" r="2"/><path d="M3.2 8.2a9 9 0 0 0 0 7.6M20.8 8.2a9 9 0 0 1 0 7.6"/></svg></span>
+          <span class="orb-label">设置铃声</span>
+        </button>
+        <button type="button" class="more-orb" id="more-mode">
+          <span class="orb-circle" id="more-mode-ico"></span>
+          <span class="orb-label" id="more-mode-val">列表循环</span>
+        </button>
+        <button type="button" class="more-orb" id="more-speed">
+          <span class="orb-circle orb-num" id="more-speed-val">1.0x</span>
+          <span class="orb-label">倍速播放</span>
+        </button>
+        <button type="button" class="more-orb" id="more-download">
+          <span class="orb-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11m0 0-4-4m4 4 4-4"/><path d="M4.5 15.5v2.8a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.8"/></svg></span>
+          <span class="orb-label">下载</span>
+        </button>
+        <button type="button" class="more-orb" id="more-share">
+          <span class="orb-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M13.2 5.2c0-1.06 1.27-1.6 2.03-.86l7.1 7.06c.48.48.48 1.26 0 1.74l-7.1 7.06c-.76.75-2.03.2-2.03-.86v-3.02c-4.76.04-7.9 1.6-10.2 5.1-.5.77-1.74.42-1.72-.5.14-5.72 3.68-10.2 11.92-10.72V5.2Z"/></svg></span>
+          <span class="orb-label">分享</span>
+        </button>
+        <button type="button" class="more-orb" id="more-quality">
+          <span class="orb-circle orb-txt" id="more-quality-val">FLAC</span>
+          <span class="orb-label">音质</span>
+        </button>
+      </div>
+      <div class="more-list-card">
+        <div class="more-list-head">
+          <b>播放列表</b>
+          <button type="button" class="more-mode-pill" id="more-mode-pill"><span id="more-mode-pill-ico"></span><span id="more-mode-pill-txt">列表循环</span></button>
+        </div>
+        <div id="more-queue" class="more-queue"></div>
+        <button type="button" class="more-queue-more hidden" id="more-queue-more">查看更多 ⌄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：倍速播放（0.5x–2.0x 拖动竖条） ===================== -->
+  <div id="modal-speed" class="modal bottom hidden">
+    <div class="speed-card">
+      <div class="speed-title">倍速播放 <b id="speed-title-val">1.0x</b></div>
+      <div class="speed-slider-wrap">
+        <div class="speed-track-box">
+          <div class="speed-ticks" id="speed-ticks" aria-hidden="true"></div>
+          <input type="range" id="speed-range" class="speed-range" min="0.5" max="2" step="0.05" value="1" aria-label="播放倍速" />
+        </div>
+        <div class="speed-labels"><span>0.5x</span><span>1.0x</span><span>1.5x</span><span>2.0x</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：音质选择 ===================== -->
+  <div id="modal-quality" class="modal bottom hidden">
+    <div class="sheet-card">
+      <div class="sheet-title">播放音质</div>
+      <div id="quality-options" class="sheet-options"></div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-quality">取消</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：歌单更多操作 ===================== -->
+  <div id="modal-pdmore" class="modal bottom hidden">
+    <div class="sheet-card">
+      <div class="sheet-title" id="pdmore-title"></div>
+      <div class="sheet-options">
+        <button type="button" class="sheet-option" id="pdmore-rename">重命名</button>
+        <button type="button" class="sheet-option danger" id="pdmore-delete">删除歌单</button>
+      </div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-pdmore">取消</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：设置（我的右上角齿轮） ===================== -->
+  <div id="modal-settings" class="modal bottom hidden">
+    <div class="sheet-card">
+      <div class="sheet-title">设置</div>
+      <div class="sheet-options">
+        <button type="button" class="sheet-option" id="settings-bg-pick">
+          <span>更换 App 背景图<span class="opt-sub">从手机相册选一张图片，铺满整个 App（随听 / 搜索 / 我的 / 播放页）</span></span>
+          <span class="opt-arrow">›</span>
+        </button>
+        <button type="button" class="sheet-option" id="settings-bg-reset">
+          <span>恢复默认背景</span>
+          <span class="opt-arrow">›</span>
+        </button>
+        <button type="button" class="sheet-option" id="settings-check-update">
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.9 · 从 GitHub 仓库检查最新版本</span></span>
+          <span class="opt-arrow">›</span>
+        </button>
+      </div>
+      <div class="sheet-note" id="settings-bg-note"></div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-settings">关闭</button>
+    </div>
+  </div>
+  <input id="settings-bg-file" type="file" accept="image/*" hidden />
+
+  <!-- ===================== 弹层：评论区（只读） ===================== -->
+  <div id="modal-comments" class="modal bottom hidden">
+    <div class="sheet-card sheet-tall">
+      <div class="sheet-title" id="comments-title">评论</div>
+      <div id="comments-list" class="comments-list scroll-y"></div>
+      <div class="comments-foot">评论区来自原音乐平台 · 仅供查看</div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-comments">关闭</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：分享 ===================== -->
+  <div id="modal-share" class="modal bottom hidden">
+    <div class="share-sheet">
+      <div class="share-title2" id="share-title">分享给</div>
+      <div class="share-row">
+        <button type="button" class="share-ico" id="share-copy">
+          <span class="sh-circle"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.2 4.2 0 0 0 6 0l3.2-3.2a4.24 4.24 0 0 0-6-6L11.6 6.4"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3.2 3.2a4.24 4.24 0 0 0 6 6l1.6-1.6"/></svg></span>
+          <span>复制链接</span>
+        </button>
+        <button type="button" class="share-ico" id="share-wechat">
+          <span class="sh-circle"><svg viewBox="0 0 24 24" width="30" height="30"><ellipse cx="9.6" cy="9.4" rx="6.6" ry="5.4" fill="#2bd66a"/><ellipse cx="15" cy="14.4" rx="5.6" ry="4.6" fill="#f2f2f2"/><ellipse cx="15" cy="14.4" rx="4.6" ry="3.7" fill="#2bd66a"/><circle cx="7.4" cy="8.4" r="1" fill="#fff"/><circle cx="11.4" cy="8.4" r="1" fill="#fff"/><circle cx="13.4" cy="14" r=".8" fill="#fff"/><circle cx="16.6" cy="14" r=".8" fill="#fff"/></svg></span>
+          <span>微信好友</span>
+        </button>
+        <button type="button" class="share-ico" id="share-moments">
+          <span class="sh-circle"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 1 0 0 17" stroke="#ff6b6b"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17" stroke="#ffd93d"/><path d="M4.6 15.2 19.4 8.8" stroke="#4cd964"/><path d="M4.6 8.8 19.4 15.2" stroke="#3aa8ff"/></svg></span>
+          <span>微信朋友圈</span>
+        </button>
+        <button type="button" class="share-ico" id="share-qq">
+          <span class="sh-circle"><svg viewBox="0 0 24 24" width="30" height="30"><ellipse cx="12" cy="13.2" rx="5.4" ry="6.4" fill="#3aa8ff"/><circle cx="12" cy="7.2" r="4" fill="#3aa8ff"/><ellipse cx="9.6" cy="10.4" rx="1.5" ry="2" fill="#fff"/><ellipse cx="14.4" cy="10.4" rx="1.5" ry="2" fill="#fff"/><circle cx="9.9" cy="10.6" r=".8" fill="#12233a"/><circle cx="14.1" cy="10.6" r=".8" fill="#12233a"/><path d="M9.4 13.2c1.6 1.3 3.6 1.3 5.2 0" stroke="#12233a" stroke-width="1.1" fill="none" stroke-linecap="round"/><ellipse cx="8.4" cy="19.6" rx="2.4" ry="1.3" fill="#ffb02e"/><ellipse cx="15.6" cy="19.6" rx="2.4" ry="1.3" fill="#ffb02e"/></svg></span>
+          <span>QQ好友</span>
+        </button>
+        <button type="button" class="share-ico" id="share-qzone">
+          <span class="sh-circle"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 2.6 15 8.6l6.6 1-4.8 4.7 1.1 6.6L12 17.8 6.1 20.9l1.1-6.6L2.4 9.6l6.6-1L12 2.6Z" fill="#ffcc33"/></svg></span>
+          <span>QQ空间</span>
+        </button>
+        <button type="button" class="share-ico" id="share-weibo">
+          <span class="sh-circle"><svg viewBox="0 0 24 24" width="30" height="30"><ellipse cx="10.6" cy="14.4" rx="7.6" ry="5.2" fill="#ff5252"/><ellipse cx="10.6" cy="14.4" rx="4" ry="2.6" fill="#fff"/><circle cx="10.6" cy="14.4" r="1.5" fill="#111"/><path d="M15.6 4.4c3 .4 5 2.5 5.2 5.4M15.8 7.2c1.5.2 2.4 1.2 2.5 2.6" fill="none" stroke="#ff8a3d" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+          <span>新浪微博</span>
+        </button>
+      </div>
+      <div id="share-link-preview" class="share-link-line"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：歌单排序方式 ===================== -->
+  <div id="modal-pd-sort" class="modal bottom hidden">
+    <div class="sheet-card pd-sheet">
+      <div class="sheet-title">排序方式</div>
+      <div class="sheet-options" id="pd-sort-options">
+        <button type="button" class="sheet-option pd-sort-opt" data-pd-sort="default"><span>默认排序<span class="opt-sub">按加入歌单的顺序</span></span><span class="opt-check">✓</span></button>
+        <button type="button" class="sheet-option pd-sort-opt" data-pd-sort="time_desc"><span>按喜欢时间（最近优先）<span class="opt-sub">最近喜欢的排在前面</span></span><span class="opt-check">✓</span></button>
+        <button type="button" class="sheet-option pd-sort-opt" data-pd-sort="time_asc"><span>按喜欢时间（最早优先）<span class="opt-sub">最早喜欢的排在前面</span></span><span class="opt-check">✓</span></button>
+        <button type="button" class="sheet-option pd-sort-opt" data-pd-sort="title_asc"><span>按歌名首字母 A-Z</span><span class="opt-check">✓</span></button>
+        <button type="button" class="sheet-option pd-sort-opt" data-pd-sort="artist_asc"><span>按歌手首字母 A-Z</span><span class="opt-check">✓</span></button>
+      </div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-pd-sort">取消</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：批量添加到歌单 ===================== -->
+  <div id="modal-batch-addto" class="modal bottom hidden">
+    <div class="sheet-card pd-sheet">
+      <div class="sheet-title">添加到歌单</div>
+      <div class="sheet-options scroll-y" id="batch-addto-list"></div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-batch-addto">取消</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：发现新版本 ===================== -->
+  <div id="modal-update" class="modal hidden">
+    <div class="modal-card update-card">
+      <h3 id="update-title">发现新版本</h3>
+      <div id="update-ver" class="update-ver"></div>
+      <div id="update-notes" class="update-notes scroll-y"></div>
+      <div id="update-status" class="update-status"></div>
+      <div class="modal-btns">
+        <button type="button" class="ghost-btn" data-close-modal="modal-update">稍后</button>
+        <button type="button" id="update-go" class="primary-btn">立即更新</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="platform.js?v=109"></script>
+  <script src="sources.js?v=109"></script>
+  <script src="app.js?v=109"></script>
+</body>
+</html>

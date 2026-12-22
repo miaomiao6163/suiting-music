@@ -1,0 +1,13 @@
+{
+  "appId": "com.dodoxo.noirluxe",
+  "appName": "随听音乐",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#000000"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
