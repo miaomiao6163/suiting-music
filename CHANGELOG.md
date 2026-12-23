@@ -20,7 +20,7 @@
 - 保留 V1.0.16 稳定启动基线与下载完成广播修复
 
 **校验**
-- APK：`随听音乐_V1.1.6.apk`（6,784,838 字节，sha256 `e8e7a82afa45e864b78cf23a0fa94fe87c6d92b2561eb178ccba8342e515ec8f`）
+- APK：`随听音乐_V1.1.6.apk`（6,784,943 字节，sha256 `68ae5dc7c7a7a4d640a830fb4acd5ea8b3bf323dae77f0fbd7698aa443ad409c`）
 - Manifest：versionCode 10106 / versionName 1.1.6 / MainActivity `screenOrientation=1`
 - 更新器模拟测试：主线路失败依次切换到 6 条不同线路；全部失败自动调用 `openExternal` 打开系统浏览器；手动「浏览器下载」按钮可用
 - 前端静态检查：无 `fc-rotate-btn` / `data-feed-rotate` / `setFeedLandscape` / `landscape-lock` 残留；移动端横屏遮罩样式存在

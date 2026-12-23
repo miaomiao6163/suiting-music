@@ -3798,7 +3798,7 @@
       const base = _updateDl.lastProgressAt || _updateDl.attemptAt || _updateDl.startedAt || now;
       const elapsed = now - base;
       const waitingFirstByte = (status === 0 || status === 1) && downloaded === 0;
-      if ((waitingFirstByte && elapsed > 14000) || (!waitingFirstByte && elapsed > 30000)) {
+      if ((waitingFirstByte && elapsed > 8000) || (!waitingFirstByte && elapsed > 25000)) {
         _updateDl._switching = true;
         try { advanceLegacyMirror(waitingFirstByte ? '连接超时' : '下载卡住'); } finally { _updateDl._switching = false; }
       }
@@ -3874,6 +3874,11 @@
     }
     return list;
   }
+  function legacyDownloadName(base, seq) {
+    const b = String(base || 'SuiTing-Music-latest.apk');
+    const n = Math.max(1, Number(seq) || 1);
+    return b.replace(/\.apk$/i, '') + '-try' + n + '.apk';
+  }
   function openUpdateInBrowser(auto) {
     const meta = loadUpdateMeta() || {};
     const rel = _latestRelease || {};
@@ -3902,6 +3907,7 @@
     if (idx + 1 < list.length) {
       idx += 1;
       meta.mirrors = list; meta.mirrorIndex = idx;
+      meta.attemptSeq = (Number(meta.attemptSeq) || 0) + 1;
       saveUpdateMeta(meta);
       _updateDl.mirrorIndex = idx;
       _updateDl.mirrorList = list;
@@ -3911,7 +3917,7 @@
       _updateDl.status = 1; _updateDl.downloaded = 0; _updateDl.pct = 0; _updateDl.speed = 0;
       _updateDl.lastBytes = 0; _updateDl.lastAt = 0; _updateDl.attemptAt = Date.now(); _updateDl.lastProgressAt = 0; _updateDl.error = '';
       try {
-        window.AndroidNative.downloadApk(list[idx], meta.apkName || _updateDl.apkName);
+        window.AndroidNative.downloadApk(list[idx], legacyDownloadName(meta.apkName || _updateDl.apkName, meta.attemptSeq));
       } catch (_) {
         _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败';
       }
@@ -3951,7 +3957,11 @@
     renderUpdateUI();
     try {
       if (canFast) window.AndroidNative.startFastUpdate(meta.url, meta.apkName, mirrors.join('\n'), expectedSha, expectedSize);
-      else window.AndroidNative.downloadApk(meta.url, meta.apkName);
+      else {
+        meta.attemptSeq = (Number(meta.attemptSeq) || 0) + 1;
+        saveUpdateMeta(meta);
+        window.AndroidNative.downloadApk(meta.url, legacyDownloadName(meta.apkName, meta.attemptSeq));
+      }
     } catch (_) {
       _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
       return true;
