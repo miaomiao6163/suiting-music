@@ -255,8 +255,9 @@
     if (src === 'qishui' && /^\d{19}$/.test(sid) && sid < '7480000000000000000') {
       if (!/202[4-9]|新歌|热歌|爆款|dj|remix|0\.9x|版|纯音乐|伴奏/i.test(title)) return false;
     }
-    if (src !== 'qishui') {
+    if (src !== 'qishui' && !webDirectOnly()) {
       // 非汽水来源没有新歌 ID 可判断，只放行标题明显是近期新歌/混音/纯音的，避免老歌混进默认流
+      // 网页版公开站只有 QQ 源可用，关键词本身已是年轻向，放宽标题年份限制否则可选歌曲太少
       if (!/202[5-9]|新歌|热歌|热梗|爆款|dj|remix|0\.9x|纯音乐|伴奏|版/i.test(title)) return false;
     }
     return true;
@@ -1508,7 +1509,16 @@
   // 9.5 随听音源比例：默认 70% 汽水 → 20% 网易云 → 10% 其它；
   //     如果用户经常主动听某个平台，就把该平台提到 70%
   // =========================================================================
+  function webDirectOnly() {
+    const P = window.SuiTingPlatform || {};
+    if (!P.isWeb) return false;
+    const h = String(location.hostname || '');
+    return !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(h);
+  }
   function feedSourceWeights() {
+    // 网页版部署在 GitHub Pages 时没有同源代理：汽水 / 网易云 / gdstudio 会被 CORS 拦掉，
+    // 只有 QQ（vkeys）接口可直接跨域，因此网页版默认流直接用 QQ 单源，首屏更快
+    if (webDirectOnly()) return { qq: 1 };
     const sp = (state.taste && state.taste.sourcePlays) || {};
     let top = '', topN = 0, total = 0;
     Object.keys(sp).forEach((k) => { const v = Number(sp[k]) || 0; total += v; if (v > topN) { topN = v; top = k; } });
@@ -1611,15 +1621,21 @@
 
       // V1.0.11：默认模式渐进式加载 —— 谁先返回先渲染，不再等所有源 + 视频全部返回
       if (mode === 'pop') {
-        const feedP = S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []);
+        const directWeb = webDirectOnly();
+        const feedP = directWeb
+          ? Promise.resolve([])
+          : S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []);
         const searchPs = kwsUse.map((kw) => searchFeedByWeights(kw, 18, 2600).catch(() => []));
         const slots = [feedP].concat(searchPs);
         const results = new Array(slots.length).fill(null);
-        const videoPoolK = FEED_VIDEO_KWS.slice();
-        const videoPicks = [];
-        while (videoPicks.length < 2 && videoPoolK.length) videoPicks.push(videoPoolK.splice(Math.floor(Math.random() * videoPoolK.length), 1)[0]);
-        const videoP = Promise.all(videoPicks.map((k) => S.searchQishuiVideo(k, 3).catch(() => [])))
-          .then((bs) => interleaveShuffle(bs)).catch(() => []);
+        let videoP = Promise.resolve([]);
+        if (!directWeb) {
+          const videoPoolK = FEED_VIDEO_KWS.slice();
+          const videoPicks = [];
+          while (videoPicks.length < 2 && videoPoolK.length) videoPicks.push(videoPoolK.splice(Math.floor(Math.random() * videoPoolK.length), 1)[0]);
+          videoP = Promise.all(videoPicks.map((k) => S.searchQishuiVideo(k, 3).catch(() => [])))
+            .then((bs) => interleaveShuffle(bs)).catch(() => []);
+        }
 
         const makeMixed = () => {
           const feedRows = sortFreshRows((results[0] || []).filter(isFreshPopTrack));
