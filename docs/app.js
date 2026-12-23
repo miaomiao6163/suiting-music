@@ -158,14 +158,14 @@
   const MODES = {
     pop: {
       name: '默认',
-      desc: '抖音热歌 · 电音潮音 · 年轻向推荐',
-      // V1.0.10：对齐汽水音乐默认流，去掉老情歌/怀旧金曲/粤语经典等偏老标签
-      keywords: ['抖音热歌 2026', '汽水音乐热歌', '2026 新歌 热门', '2025 热歌', '抖音热播', '热歌榜', '新说唱', '中文说唱', '说唱 潮流', '电子 舞曲', '电音 流行', 'DJ 慢摇', '降调 慢摇', 'Phonk', 'R&B 新歌', '流行 新歌', 'K-Pop 热歌', '日语 流行', '动漫 电音', '蹦迪 舞曲', '潮流 音乐', '宝藏歌曲', '氛围感 热歌', '高能 卡点']
+      desc: '热梗新歌 · 你喜欢的风格 · 年轻向推荐',
+      // V1.0.11：只保留近期热门/新歌/风格化关键词，去掉热歌榜等容易带出老歌的词
+      keywords: ['2026 抖音热歌 爆款', '2026 新歌速递', '汽水音乐 热歌 2026', '2026 新歌 热门', '抖音爆款 BGM 2026', '抖音热梗 翻唱 2026', '二次元 电音 高燃', '动漫 电音 2026', 'Funk 电子 2026', 'Phonk 2026', '氛围感 纯音乐 热门', '氛围感 热歌 2026', '轻音乐 新歌 2026', '新中式 国风 新歌', '国风 戏腔 2026', '游戏 高燃 BGM 2026', '王者荣耀 BGM 高燃', '说唱 新歌 2026', 'R&B 新歌 2026', 'K-Pop 新歌 2026', '日语 新歌 2026', '欧美 新歌 2026', '降调 慢摇 2026', '电子 舞曲 2026', '高能 卡点 2026', '宝藏 新歌 2026']
     },
     familiar: {
       name: '熟悉',
       desc: '你常听的风格',
-      keywords: ['热门歌曲', '流行 情歌', '华语流行', '粤语 经典', '怀旧 金曲', '民谣', 'R&B 流行', '热歌', '翻唱 热门']
+      keywords: ['2026 热门新歌', '2026 抖音热歌 爆款', 'R&B 新歌 2026', 'K-Pop 新歌 2026', '日语 新歌 2026', '说唱 新歌 2026', '氛围感 纯音乐 热门', '二次元 电音 高燃', '新中式 国风 新歌', '电子 舞曲 2026']
     },
     fresh: {
       name: '新鲜',
@@ -189,7 +189,85 @@
     }
   };
   const FEED_MODE_KEYS = ['pop', 'familiar', 'fresh', 'game', 'fit', 'jp'];
-  const FEED_VIDEO_KWS = ['抖音热歌 2026', '电音 卡点', '动漫 电音 高燃', '新说唱 2026', 'Kpop 热舞 2026', 'DJ 慢摇 热门', '潮酷 动画', 'Phonk 卡点', '游戏 高燃 混剪', '舞台 热舞', '降调 慢摇', '热歌 混剪 2026'];
+  const FEED_VIDEO_KWS = ['2026 抖音热歌 爆款', '电音 卡点 2026', '动漫 电音 高燃', '说唱 新歌 2026', 'K-Pop 新歌 2026', 'DJ 慢摇 2026', '二次元 电子 2026', 'Phonk 卡点 2026', '王者荣耀 BGM 高燃', '游戏 高燃 混剪', '氛围感 纯音乐 风景', '新中式 国风 混音', '真人翻唱 剧情 热歌 2026', '欧美 暗调 新歌 2026', '摇 电子 舞曲 2026', 'Funk 卡点 2026'];
+
+  // V1.0.11：从「我的喜欢」/最近播放学习风格，并把这些风格的新歌关键词优先用于默认模式
+  const POP_STYLE_PROFILES = [
+    { id: 'douyin', re: /抖音|热梗|爆款|热歌|翻唱|慢摇|降调|dj|remix|卡点|bgm|混音|摇歌/i, kws: ['2026 抖音热歌 爆款', '抖音热梗 翻唱 2026', '抖音爆款 BGM 2026'] },
+    { id: 'anime', re: /二次元|动漫|电音|电子|funk|phonk|eurobeat|nightcore|赛博|vocaloid|初音|op|ed|高燃|崩坏|原神/i, kws: ['二次元 电音 高燃', '动漫 电音 2026', 'Funk 电子 2026', 'Phonk 2026'] },
+    { id: 'ambient', re: /纯音乐|伴奏|钢琴|氛围|ambient|lo-?fi|轻音乐|治愈|雨声|夜色|星河|静谧/i, kws: ['氛围感 纯音乐 热门', '氛围感 热歌 2026', '轻音乐 新歌 2026'] },
+    { id: 'guofeng', re: /国风|戏腔|古风|民乐|琵琶|古筝|二胡|新中式|山河|长安|江南|江湖/i, kws: ['新中式 国风 新歌', '国风 戏腔 2026', '古风 新歌 2026'] },
+    { id: 'game', re: /游戏|王者|原神|崩坏|bgm|战歌|高燃|boss|混剪|ost|原声带/i, kws: ['游戏 高燃 BGM 2026', '王者荣耀 BGM 高燃', '动漫 高燃 战歌'] },
+    { id: 'emo', re: /emo|伤感|治愈|情绪|遗憾|孤独|晚风|心事|想见|泪|失恋/i, kws: ['2026 情绪 热歌', '抖音 治愈 新歌 2026', '氛围感 热歌 2026'] },
+    { id: 'rap', re: /说唱|rap|hip-?hop|trap|押韵|flow|rapper|diss/i, kws: ['说唱 新歌 2026', 'RAP 2026 新歌', 'HipHop 新歌 2026'] },
+    { id: 'global', re: /slowed|reverb|midnight|neon|love|baby|night|city|欧美|海外|新歌速递|k-?pop|韩语|韩系|女团|男团|blackpink|bts|ive|aespa|newjeans|j-?pop|日语|日文|yoasobi|米津|ado|aimer/i, kws: ['欧美 暗调 新歌 2026', 'K-Pop 新歌 2026', '日语 新歌 2026', '2026 新歌速递'] }
+  ];
+  // 默认模式的关键词分组：每次刷新从不同风格组各取一个，避免连续刷到同一类
+  const POP_KEYWORD_GROUPS = [
+    ['2026 抖音热歌 爆款', '抖音热梗 翻唱 2026', '抖音爆款 BGM 2026'],
+    ['2026 新歌速递', '2026 新歌 热门', '汽水音乐 热歌 2026'],
+    ['二次元 电音 高燃', '动漫 电音 2026', 'Funk 电子 2026', 'Phonk 2026'],
+    ['氛围感 纯音乐 热门', '氛围感 热歌 2026', '轻音乐 新歌 2026'],
+    ['新中式 国风 新歌', '国风 戏腔 2026'],
+    ['游戏 高燃 BGM 2026', '王者荣耀 BGM 高燃'],
+    ['说唱 新歌 2026', 'R&B 新歌 2026'],
+    ['K-Pop 新歌 2026', '日语 新歌 2026', '欧美 新歌 2026'],
+    ['降调 慢摇 2026', '电子 舞曲 2026', '高能 卡点 2026', '宝藏 新歌 2026']
+  ];
+  function userStyleProfiles() {
+    const favs = (state.favorites || []).map(getTrack).filter(Boolean);
+    const hist = (state.history || []).slice(-80).map(getTrack).filter(Boolean);
+    const scores = {};
+    const apply = (list, weight) => list.forEach((t) => {
+      const text = [t.title, t.artist, t.album].filter(Boolean).join(' ');
+      POP_STYLE_PROFILES.forEach((p) => { p.re.lastIndex = 0; if (p.re.test(text)) scores[p.id] = (scores[p.id] || 0) + weight; });
+    });
+    apply(favs, 4);
+    apply(hist, 1);
+    return POP_STYLE_PROFILES.map((p) => ({ p: p, s: scores[p.id] || 0 })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+  }
+  function learnedStyleKeywords(count) {
+    const prof = userStyleProfiles();
+    const out = [];
+    const used = state.feedUsedKws.pop || [];
+    for (const x of prof) {
+      const fresh = x.p.kws.filter((k) => used.indexOf(k) < 0);
+      const arr = fresh.length ? fresh : x.p.kws;
+      const pick = arr[Math.floor(Math.random() * arr.length)];
+      if (pick && out.indexOf(pick) < 0) out.push(pick);
+      if (out.length >= count) break;
+    }
+    return out;
+  }
+  function trackSourceId(t) {
+    const c = (t && t.candidates && t.candidates[0]) || {};
+    return String((t && t.sourceId) || (t && t.meta && t.meta.trackId) || c.sourceId || (c.meta && c.meta.trackId) || '');
+  }
+  function isFreshPopTrack(t) {
+    if (!t) return false;
+    const title = String(t.title || '');
+    if (/怀旧|经典老歌|80年代|90年代|老歌|粤语经典|岁月留声|港台经典|经典回顾/.test(title)) return false;
+    // 默认流不要“合集/串烧/榜单盘点”这类长串烧，优先单曲
+    if (/合集|串烧|歌单|盘点|TOP\s*10|热歌榜|车载慢摇|最火歌曲|DJ舞曲/i.test(title)) return false;
+    const c = (t.candidates && t.candidates[0]) || {};
+    const sid = trackSourceId(t);
+    const src = String(c.source || t.source || '');
+    if (src === 'qishui' && /^\d{19}$/.test(sid) && sid < '7480000000000000000') {
+      if (!/202[4-9]|新歌|热歌|爆款|dj|remix|0\.9x|版|纯音乐|伴奏/i.test(title)) return false;
+    }
+    if (src !== 'qishui') {
+      // 非汽水来源没有新歌 ID 可判断，只放行标题明显是近期新歌/混音/纯音的，避免老歌混进默认流
+      if (!/202[5-9]|新歌|热歌|热梗|爆款|dj|remix|0\.9x|纯音乐|伴奏|版/i.test(title)) return false;
+    }
+    return true;
+  }
+  function sortFreshRows(rows) {
+    return (rows || []).slice().sort((a, b) => {
+      const ia = trackSourceId(a), ib = trackSourceId(b);
+      if (/^\d{19}$/.test(ia) && /^\d{19}$/.test(ib)) return ib.localeCompare(ia);
+      return 0;
+    });
+  }
 
   // =========================================================================
   // 3. 全局状态
@@ -337,7 +415,7 @@
   function persistNow() {
     try {
       const data = {
-        v: 110,
+        v: 111,
         view: state.view,
         feedMode: state.feedMode,
         feedPools: state.feedPools,
@@ -397,8 +475,8 @@
         Object.keys(raw.unplayable).forEach((k) => { const t = Number(raw.unplayable[k]) || 0; if (k && t > cut) state.unplayable[k] = t; });
       }
       if (raw.feedPoolAt && typeof raw.feedPoolAt === 'object') state.feedPoolAt = raw.feedPoolAt;
-      // V1.0.10：默认推荐流改为年轻向（汽水默认流），升级后清掉旧版缓存的默认池，立即重新拉歌
-      if (Number(raw.v) < 110) {
+      // V1.0.10 / V1.0.11：默认推荐流改为年轻向并学习「我的喜欢」，升级后清掉旧版缓存的默认池，立即重新拉歌
+      if (Number(raw.v) < 111) {
         state.feedPools.pop = [];
         state.feedIndex.pop = 0;
         state.feedPoolAt.pop = 0;
@@ -673,8 +751,12 @@
       if (!r || !r.url) return null;
       if (isDeadUrl(r.url)) { cand._bad = true; return null; }
       // 播放前先体检直链：明确坏链（4xx/5xx / 返回网页）直接淘汰换下一条；网络抖动（null）放行给播放器试
+      // V1.0.11：网页版跳过前置 HEAD 体检，直接交给 audio 播放（失败由 error 事件自动换源），首曲出声更快
+      const isWebMode = !!(window.SuiTingPlatform && window.SuiTingPlatform.isWeb);
       let ok = true;
-      try { ok = await S.probeAudioUrl(r.url); } catch (_) { ok = null; }
+      if (!isWebMode) {
+        try { ok = await S.probeAudioUrl(r.url); } catch (_) { ok = null; }
+      }
       if (ok === false) {
         deadUrls.set(r.url, Date.now());
         cand._bad = true;
@@ -1356,18 +1438,39 @@
     while (arr.length > 8) arr.shift();
   }
   function pickModeKeywords(mode, count) {
-    const pool = (MODES[mode] && MODES[mode].keywords) || [];
     const used = state.feedUsedKws[mode] || [];
-    const score = pool.map((k) => ({ k, s: used.indexOf(k) >= 0 ? used.indexOf(k) + 1 : 0 }));
     const picked = [];
+    const pushUnique = (k) => { if (k && picked.length < count && picked.indexOf(k) < 0) picked.push(k); };
+    // V1.0.11：默认模式优先带上从「我的喜欢」学到的风格关键词
+    if (mode === 'pop') {
+      learnedStyleKeywords(Math.min(2, count)).forEach(pushUnique);
+      const groups = POP_KEYWORD_GROUPS.slice();
+      // 优先从未用过的组里选，且组顺序随机，保证每次刷新风格不重样
+      for (let i = groups.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const tmp = groups[i]; groups[i] = groups[j]; groups[j] = tmp; }
+      for (const g of groups) {
+        if (picked.length >= count) break;
+        const fresh = g.filter((k) => used.indexOf(k) < 0 && picked.indexOf(k) < 0);
+        const arr = fresh.length ? fresh : g.filter((k) => picked.indexOf(k) < 0);
+        if (arr.length) pushUnique(arr[Math.floor(Math.random() * arr.length)]);
+      }
+    }
+    const pool = (MODES[mode] && MODES[mode].keywords) || [];
+    const score = pool.map((k) => ({ k, s: used.indexOf(k) >= 0 ? used.indexOf(k) + 1 : 0 }));
     let guard = 0;
     while (picked.length < count && guard++ < 60) {
       const cand = score.filter((x) => !picked.includes(x.k));
       if (!cand.length) break;
       cand.sort((a, b) => (a.s + Math.random() * 1.5) - (b.s + Math.random() * 1.5));
-      picked.push(cand[0].k);
+      pushUnique(cand[0].k);
     }
     return picked;
+  }
+  function withSoftTimeout(promise, ms) {
+    let timer = 0;
+    return Promise.race([
+      Promise.resolve(promise).catch(() => []),
+      new Promise((resolve) => { timer = setTimeout(() => resolve([]), ms); })
+    ]).finally(() => { clearTimeout(timer); });
   }
   function interleaveShuffle(batches) {
     const pools = batches.filter((b) => Array.isArray(b) && b.length).map((b) => shuffle(b));
@@ -1449,17 +1552,36 @@
     return set;
   }
 
-  async function searchFeedByWeights(kw, total) {
+  async function searchFeedByWeights(kw, total, timeoutMs) {
     total = total || 16;
     const w = feedSourceWeights();
     const sources = Object.keys(w).filter((s) => w[s] > 0);
+    // 每个来源最多等 timeoutMs，慢源不拖住首屏
+    const maxWait = timeoutMs || 3200;
     const batches = await Promise.all(sources.map(async (src) => {
       const n = Math.max(1, Math.round(w[src] * total));
-      try { return await S.searchSource(src, kw, n); } catch (_) { return []; }
+      try { return await withSoftTimeout(S.searchSource(src, kw, n), maxWait); } catch (_) { return []; }
     }));
     const rows = [];
     batches.forEach((b) => { if (Array.isArray(b)) b.forEach((c) => { if (c) rows.push(c); }); });
     return S.dedupeAndMerge(rows);
+  }
+
+  function addTracksToFeedPool(mode, mixed, pool, opts, limit) {
+    const seen = new Set(opts && opts.refresh ? [] : pool);
+    const addedIds = [];
+    for (let i = 0; i < mixed.length && addedIds.length < limit; i++) {
+      const t = mixed[i];
+      if (!t || !t.id || seen.has(t.id)) continue;
+      if (state.blocked.includes(t.id)) continue;
+      if (state.unplayable && state.unplayable[t.id]) continue;
+      if (t.duration && t.duration < 25) continue;
+      if (mode === 'pop' && !isFreshPopTrack(t)) continue;
+      seen.add(t.id);
+      registerRemote(t);
+      addedIds.push(t.id);
+    }
+    return addedIds;
   }
 
   async function loadFeedBatch(mode, opts) {
@@ -1470,78 +1592,122 @@
     const fresh = Date.now() - (state.feedPoolAt[mode] || 0) < 6 * 3600 * 1000;
     if (!opts.refresh && !opts.append && pool.length >= 16 && fresh) return;
     if (!opts.refresh && pool.length >= MODE_POOL_MAX) return;
+    const loadSeq = (state._feedLoadSeq || 0) + 1;
+    state._feedLoadSeq = loadSeq;
     state.feedLoadingMode = mode;
     state._feedLoadingText = opts.refresh
       ? ('正在重新挑选「' + MODES[mode].name + '」…')
       : ('正在为「' + MODES[mode].name + '」挑选歌曲…');
     updateFeedLoadingUI();
     try {
-      const kws = pickModeKeywords(mode, mode === 'fresh' ? 4 : (mode === 'pop' ? 2 : 3));
+      const kws = pickModeKeywords(mode, mode === 'fresh' ? 4 : 3);
       modeKeywordsUsedPush(mode, kws);
       let kwsUse = kws.slice();
       if (mode === 'familiar') {
-        // 「熟悉」：只推常听歌手 / 常听风格
+        // 「熟悉」：优先用「我的喜欢」学到的风格词；没有则回退常听歌手
         const fk = familiarKeywords(5);
         kwsUse = fk.length ? fk : kws.slice(0, 2);
       }
-      const tasks = kwsUse.map((kw) => searchFeedByWeights(kw, 18).catch(() => []));
-      // 默认页不再混入用户常听的老歌手；只以汽水官方推荐流 + 年轻向热词为主
-      if (mode !== 'familiar' && mode !== 'pop') topTasteArtists(2).forEach((a) => tasks.push(searchFeedByWeights(a, 8).catch(() => [])));
+
+      // V1.0.11：默认模式渐进式加载 —— 谁先返回先渲染，不再等所有源 + 视频全部返回
       if (mode === 'pop') {
-        // 汽水官方推荐流（「默认」模式专属，扩大抓取量并优先排在最前面）
-        tasks.push(S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []));
+        const feedP = S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []);
+        const searchPs = kwsUse.map((kw) => searchFeedByWeights(kw, 18, 2600).catch(() => []));
+        const slots = [feedP].concat(searchPs);
+        const results = new Array(slots.length).fill(null);
+        const videoPoolK = FEED_VIDEO_KWS.slice();
+        const videoPicks = [];
+        while (videoPicks.length < 2 && videoPoolK.length) videoPicks.push(videoPoolK.splice(Math.floor(Math.random() * videoPoolK.length), 1)[0]);
+        const videoP = Promise.all(videoPicks.map((k) => S.searchQishuiVideo(k, 3).catch(() => [])))
+          .then((bs) => interleaveShuffle(bs)).catch(() => []);
+
+        const makeMixed = () => {
+          const feedRows = sortFreshRows((results[0] || []).filter(isFreshPopTrack));
+          const searchBatches = results.slice(1).map((b) => (b || []).filter(isFreshPopTrack));
+          // 关键词定向结果排前，汽水默认流作为补充，避免默认流里偶发老歌占首屏
+          return interleaveShuffle(searchBatches).concat(feedRows);
+        };
+        const hasUsable = () => {
+          const m = makeMixed();
+          for (let i = 0; i < m.length; i++) {
+            const t = m[i];
+            if (t && t.id && !state.blocked.includes(t.id) && !(state.unplayable && state.unplayable[t.id])) return true;
+          }
+          return false;
+        };
+        let resolveFirstUsable;
+        const firstUsableP = new Promise((resolve) => { resolveFirstUsable = resolve; });
+        const allSettledP = Promise.all(slots.map((p, idx) => p.then((rows) => {
+          results[idx] = rows || [];
+          try { if (hasUsable()) resolveFirstUsable(); } catch (_) {}
+        }).catch(() => { results[idx] = []; })));
+
+        await Promise.race([firstUsableP, allSettledP, new Promise((r) => setTimeout(r, 1500))]);
+        // 第一批可用结果到齐后，多给其他关键词 220ms 汇总，让首屏风格更混合
+        await Promise.race([allSettledP, new Promise((r) => setTimeout(r, 120))]);
+        if (state._feedLoadSeq !== loadSeq) return;
+        let addedIds = addTracksToFeedPool(mode, makeMixed(), pool, opts, opts.refresh ? 26 : 22);
+        if (!addedIds.length) {
+          // 1.5 秒内还没有可用结果：继续等第一批返回（最多再等 5 秒），避免首屏空白
+          await Promise.race([firstUsableP, allSettledP, new Promise((r) => setTimeout(r, 5000))]);
+          if (state._feedLoadSeq !== loadSeq) return;
+          addedIds = addTracksToFeedPool(mode, makeMixed(), pool, opts, opts.refresh ? 26 : 22);
+        }
+        state.feedPools[mode] = opts.refresh ? addedIds : pool.concat(addedIds);
+        if (opts.refresh) state.feedIndex[mode] = 0;
+        state.feedPoolAt[mode] = Date.now();
+        schedulePersist();
+        state.feedLoadingMode = '';
+        updateFeedLoadingUI();
+        if (state.view === 'feed' && state.feedMode === mode) {
+          renderFeed();
+          if (opts.refresh || opts.autoplay) onFeedIndexChange();
+        }
+        if (state._feedRefreshPending) {
+          state._feedRefreshPending = false;
+          loadFeedBatch(mode, { refresh: true, autoplay: true });
+        }
+
+        // 后台补齐：其余搜索源/视频返回后只追加到池子尾部，不打断正在播放的这首歌
+        (async () => {
+          try {
+            await allSettledP;
+            if (state._feedLoadSeq !== loadSeq) return;
+            const curPool = state.feedPools[mode] || [];
+            const more = addTracksToFeedPool(mode, makeMixed(), curPool, { refresh: false }, Math.max(0, MODE_POOL_MAX - curPool.length));
+            if (more.length) {
+              state.feedPools[mode] = curPool.concat(more);
+              schedulePersist();
+              if (state.view === 'feed' && state.feedMode === mode && !state.currentTrackId) renderFeed();
+            }
+            const videoCands = await videoP.catch(() => []);
+            if (state._feedLoadSeq !== loadSeq) return;
+            const poolNow = state.feedPools[mode] || [];
+            const seenVid = new Set();
+            const vids = (videoCands || []).map(videoCandToTrack).filter((t) => {
+              if (!t || !t.id || state.blocked.includes(t.id) || (state.unplayable && state.unplayable[t.id])) return false;
+              if (poolNow.includes(t.id) || seenVid.has(t.id)) return false;
+              seenVid.add(t.id);
+              return true;
+            });
+            if (vids.length) {
+              const add = [];
+              vids.slice(0, 3).forEach((vt) => { registerRemote(vt); add.push(vt.id); });
+              state.feedPools[mode] = poolNow.concat(add);
+              schedulePersist();
+            }
+          } catch (_) {}
+        })();
+        return;
       }
+
+      const tasks = kwsUse.map((kw) => searchFeedByWeights(kw, 18, 3400).catch(() => []));
+      if (mode !== 'familiar') topTasteArtists(2).forEach((a) => tasks.push(searchFeedByWeights(a, 8, 2600).catch(() => [])));
       const freshAvoid = (mode === 'fresh') ? familiarArtistSet() : null;
-      let videoPromise = Promise.resolve([]);
-      if (mode === 'pop') {
-        const poolK = FEED_VIDEO_KWS.slice();
-        const picks = [];
-        while (picks.length < 2 && poolK.length) picks.push(poolK.splice(Math.floor(Math.random() * poolK.length), 1)[0]);
-        videoPromise = Promise.all(picks.map((k) => S.searchQishuiVideo(k, 3).catch(() => [])))
-          .then((bs) => interleaveShuffle(bs));
-      }
       const batches = await Promise.all(tasks);
-      let mixed;
-      if (mode === 'pop') {
-        const feedRows = batches.pop() || [];
-        mixed = feedRows.concat(interleaveShuffle(batches));
-      } else {
-        mixed = interleaveShuffle(batches);
-      }
-      const seen = new Set(opts.refresh ? [] : pool);
-      const addedIds = [];
-      for (let i = 0; i < mixed.length && addedIds.length < 26; i++) {
-        const t = mixed[i];
-        if (!t || !t.id || seen.has(t.id)) continue;
-        if (state.blocked.includes(t.id)) continue;
-        if (state.unplayable && state.unplayable[t.id]) continue;
-        if (t.duration && t.duration < 25) continue;
-        if (freshAvoid) {
-          const ta = S.primaryArtistKey ? S.primaryArtistKey(String(t.artist || '').split(/[\/,&、，]|feat\.?/i)[0]) : '';
-          if (ta && freshAvoid.has(ta)) continue;
-        }
-        seen.add(t.id);
-        registerRemote(t);
-        addedIds.push(t.id);
-      }
-      // 掺入汽水视频卡：约每 9 首 1 个，最多 3 个（只取年轻向热剪/电音/舞台视频）
-      if (mode === 'pop') {
-        const videoCands = await videoPromise;
-        const seenVid = new Set();
-        const vids = (videoCands || []).map(videoCandToTrack).filter((t) => {
-          if (!t || state.blocked.includes(t.id) || seenVid.has(t.id)) return false;
-          if (state.unplayable && state.unplayable[t.id]) return false;
-          seenVid.add(t.id);
-          return true;
-        });
-        let vi = 0;
-        for (let pos = 3; pos < addedIds.length && vi < 3 && vi < vids.length; pos += 9) {
-          const vt = vids[vi++];
-          if (!vt) continue;
-          registerRemote(vt);
-          addedIds.splice(pos, 0, vt.id);
-        }
-      }
+      const mixed = interleaveShuffle(batches);
+      const addedIds = addTracksToFeedPool(mode, mixed, pool, opts, opts.refresh ? 26 : 22);
+      if (state._feedLoadSeq !== loadSeq) return;
       if (opts.refresh) {
         state.feedPools[mode] = addedIds;
         state.feedIndex[mode] = 0;
@@ -3158,6 +3324,8 @@
     openModal('modal-update');
   }
   async function checkForUpdate(manual) {
+    const P0 = window.SuiTingPlatform || {};
+    if (P0.isWeb) return; // 网页版打开即最新，不提示更新
     if (_updateChecking) return;
     _updateChecking = true;
     const cur = APP_VERSION;

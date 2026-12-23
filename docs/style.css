@@ -1239,3 +1239,5 @@ body.st-web .import-mp4-row, body.st-web .import-mp4-list { display: none !impor
 .update-btns .primary-btn, .update-btns .ghost-btn { flex: 1 1 0; }
 .update-btns .primary-btn { order: 1; }
 .update-btns .ghost-btn { order: 2; }
+/* V1.0.11：网页版打开即最新，不显示检查更新入口 */
+body.st-web #settings-check-update { display: none !important; }
