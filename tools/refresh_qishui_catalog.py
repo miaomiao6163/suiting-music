@@ -860,8 +860,7 @@ def build_personalized(now):
         },
         'algorithm': '以你的汽水喜欢歌单为种子：同歌手未收藏新歌 + 汽水官方发现流中符合你曲风的歌曲，已排除歌单内全部歌曲',
     }
-    write_feed(OUT.parent / 'personalized_feed.json', 'qishui', tracks, now, extra=extra)
-    return tracks
+    return tracks, extra
 
 
 def main():
@@ -873,13 +872,18 @@ def main():
         ('netease', OUT.parent / 'netease_feed.json', build_netease),
         ('qq', OUT.parent / 'qq_feed.json', build_qq),
     ]:
+        extra = None
         try:
-            tracks = fn(now)
+            res = fn(now)
+            if isinstance(res, tuple):
+                tracks, extra = res
+            else:
+                tracks = res
         except Exception as e:  # noqa: BLE001
             print(f'{name} build failed:', e, file=sys.stderr)
             tracks = []
         if tracks:
-            write_feed(path, name, tracks, now)
+            write_feed(path, 'qishui' if name == 'personalized' else name, tracks, now, extra=extra)
             ok += 1
         else:
             print(f'{name}: no playable official tracks, keep previous file', file=sys.stderr)
