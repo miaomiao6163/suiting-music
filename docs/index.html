@@ -17,11 +17,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <!-- V1.3.0：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
+  <!-- V1.4.0：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
   <link rel="preload" as="image" href="icons/icon-192.png" fetchpriority="high" />
   <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=137" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=141" />
-  <link rel="stylesheet" href="lyric-stage.css?v=141" />
+  <link rel="stylesheet" href="style.css?v=142" />
+  <link rel="stylesheet" href="lyric-stage.css?v=142" />
   <style>
     html,body{margin:0;background:#000;}
     .splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none;}
@@ -171,7 +171,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.3.0</div>
+        <div class="mine-foot">随听音乐 · V1.4.0</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -487,15 +487,15 @@
           <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
           <div class="bg-preset-grid">
             <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=141" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=142" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
               <span class="bg-preset-name">绯红 · 默认</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=141" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=142" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
               <span class="bg-preset-name">初音未来</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=141" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=142" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
               <span class="bg-preset-name">星空</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
@@ -505,7 +505,7 @@
           </div>
         </div>
         <div class="lyric-setting-wrap">
-          <div class="lyric-setting-hd"><span>歌词显示</span><span>全屏歌词动画 · 四款主题 · 自定义字色</span></div>
+          <div class="lyric-setting-hd"><span>歌词显示</span><span>全屏歌词 · 六套背景 · 自定义字色</span></div>
           <div class="lyric-setting-grid">
             <button type="button" class="lyric-setting-btn" id="settings-lyric-stage">
               <span class="ls-set-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.6C4 4.7 4.7 4 5.6 4H8M16 4h2.4c.9 0 1.6.7 1.6 1.6V8M20 16v2.4c0 .9-.7 1.6-1.6 1.6H16M8 20H5.6C4.7 20 4 19.3 4 18.4V16M7 10h10M7 14h6"/></svg></span>
@@ -527,7 +527,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.3.0 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.4.0 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -699,10 +699,10 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script defer src="platform.js?v=141"></script>
-  <script defer src="sources.js?v=141"></script>
-  <script defer src="localmedia.js?v=141"></script>
-  <script defer src="lyric-stage.js?v=141"></script>
-  <script defer src="app.js?v=141"></script>
+  <script defer src="platform.js?v=142"></script>
+  <script defer src="sources.js?v=142"></script>
+  <script defer src="localmedia.js?v=142"></script>
+  <script defer src="lyric-stage.js?v=142"></script>
+  <script defer src="app.js?v=142"></script>
 </body>
 </html>

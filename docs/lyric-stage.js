@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.2.0 · Folia 风格全屏歌词舞台
+   随听音乐 V1.4.0 · Folia 风格全屏歌词舞台
    - 流光 / 浮名 / 心象 / 云阶 四款主题
    - 对齐 Folia 排版规则：词级字号差异 + 错落高低；银白已唱 / 金色当前词 / 单字白热高亮
    - 手机 / iPhone 网页 / 电脑浏览器统一响应式
@@ -20,6 +20,15 @@
     { name: '珊瑚', value: '#ff9a8a' }
   ];
   var FLOAT_KEY = 'suiting_float_lyric_v1';
+  var BG_KEY = 'suiting_lyric_stage_bg_v1';
+  var BG_MODES = [
+    { id: 'geometric', name: '几何', desc: '圆形三角几何' },
+    { id: 'sora', name: '星空', desc: '星点与星座' },
+    { id: 'latent', name: '隐现', desc: '流体渐变与点阵' },
+    { id: 'monet', name: '莫奈', desc: '封面斜切双色' },
+    { id: 'nomand', name: '漫游', desc: '像素抖动封面' },
+    { id: 'still', name: '极简', desc: '纯色沉浸' }
+  ];
   var THEMES = [
     { id: 'lumi', name: '流光', desc: '单行居中 · 逐字点亮' },
     { id: 'fume', name: '浮名', desc: '大字浮层 · 金色高亮' },
@@ -33,6 +42,8 @@
   var stageOpen = false;
   var theme = 'lumi';
   var customColor = '';
+  var bgMode = 'latent';
+  var bgRenderedKey = '';
   var stageTimer = 0;
   var floatTimer = 0;
 
@@ -111,6 +122,14 @@
   function normalizeTheme(id) {
     for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return id;
     return 'lumi';
+  }
+  function normalizeBg(id) {
+    for (var i = 0; i < BG_MODES.length; i++) if (BG_MODES[i].id === id) return id;
+    return 'latent';
+  }
+  function bgName(id) {
+    for (var i = 0; i < BG_MODES.length; i++) if (BG_MODES[i].id === id) return BG_MODES[i].name;
+    return '隐现';
   }
   function themeName(id) {
     for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i].name;
@@ -235,9 +254,172 @@
     if (name === 'pause') return '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>';
     if (name === 'prev') return '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M18.5 5.5v13L9 12l9.5-6.5ZM7 5.5h2.2v13H7v-13Z"/></svg>';
     if (name === 'next') return '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M5.5 5.5v13L15 12 5.5 5.5ZM14.8 5.5H17v13h-2.2v-13Z"/></svg>';
+    if (name === 'bg') return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.6"/><circle cx="8.4" cy="10" r="1.4"/><path d="m4.5 17 5-4.8 3.4 3.2 2.8-2.6 4 3.8"/></svg>';
     if (name === 'float') return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="5.8" width="17.6" height="12.4" rx="3.2"/><path d="M6.8 10.6h6.8M6.8 14h5"/><path d="M17.4 10.2h1.2"/></svg>';
     if (name === 'heart') return '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.4 4.9 13.7A5 5 0 0 1 12 6.8a5 5 0 0 1 7.1 6.9L12 20.4Z"/></svg>';
     return '';
+  }
+
+  // ======================================================================
+  // 全屏歌词背景（对照 Folia 背景类型：几何 / 星空 / 隐现 / 莫奈 / 漫游 / 极简）
+  // 全部为静态图层：无持续动画、无动画模糊，切换时只重建一次 DOM
+  // ======================================================================
+  function seededRandom(seed) {
+    var x = seed >>> 0;
+    return function () {
+      x ^= x << 13; x >>>= 0;
+      x ^= x >>> 17;
+      x ^= x << 5; x >>>= 0;
+      return x / 4294967296;
+    };
+  }
+  function buildStarfieldSvg() {
+    var rnd = seededRandom(20261223);
+    var out = '<svg class="ls-sora-svg" viewBox="0 0 1200 1200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">';
+    out += '<defs>' +
+      '<radialGradient id="lsNebA" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#3b79c9" stop-opacity=".34"/><stop offset="55%" stop-color="#254b88" stop-opacity=".14"/><stop offset="100%" stop-color="#0a1830" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="lsNebB" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#7a67c9" stop-opacity=".28"/><stop offset="58%" stop-color="#3d367a" stop-opacity=".10"/><stop offset="100%" stop-color="#0a1830" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="lsNebC" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#3e9ca8" stop-opacity=".20"/><stop offset="60%" stop-color="#1c4d60" stop-opacity=".07"/><stop offset="100%" stop-color="#0a1830" stop-opacity="0"/></radialGradient>' +
+      '</defs>';
+    out += '<ellipse cx="760" cy="310" rx="470" ry="330" fill="url(#lsNebA)"/>' +
+      '<ellipse cx="250" cy="740" rx="430" ry="360" fill="url(#lsNebB)"/>' +
+      '<ellipse cx="980" cy="920" rx="360" ry="270" fill="url(#lsNebC)"/>';
+    // 稀疏星座连线
+    var constA = [[230,250],[330,205],[430,260],[520,210],[610,285],[480,355],[350,340]];
+    var path = constA.map(function (p, i) { return (i ? 'L' : 'M') + p[0] + ' ' + p[1]; }).join(' ');
+    out += '<path d="' + path + '" fill="none" stroke="rgba(190,214,255,.26)" stroke-width="1.1"/>';
+    out += '<path d="M740 640 L835 590 L920 655 L880 760 L780 735 Z" fill="none" stroke="rgba(190,214,255,.18)" stroke-width="1"/>';
+    // 星点
+    var colors = ['#ffffff', '#dfe9ff', '#cfe0ff', '#ffe9bd', '#b8d4ff'];
+    for (var i = 0; i < 96; i++) {
+      var x = rnd() * 1200, y = rnd() * 1200;
+      var r = 0.7 + rnd() * rnd() * 2.2;
+      var op = 0.22 + rnd() * 0.68;
+      var col = colors[Math.floor(rnd() * colors.length)];
+      if (r > 1.8) {
+        out += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (r * 3.6).toFixed(1) + '" fill="' + col + '" opacity="' + (op * 0.14).toFixed(2) + '"/>';
+      }
+      out += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(2) + '" fill="' + col + '" opacity="' + op.toFixed(2) + '"/>';
+    }
+    // 星座节点
+    for (var j = 0; j < constA.length; j++) {
+      out += '<circle cx="' + constA[j][0] + '" cy="' + constA[j][1] + '" r="2.4" fill="#fff5da" opacity=".82"/>';
+    }
+    out += '<path d="M925 180 L1000 230" stroke="rgba(220,234,255,.34)" stroke-width="1.4" stroke-linecap="round"/>';
+    out += '</svg>';
+    return out;
+  }
+
+  function fallbackPixelBlocks(ctx, w, h) {
+    ctx.fillStyle = '#081426';
+    ctx.fillRect(0, 0, w, h);
+    var rnd = seededRandom(77123);
+    var cols = ['#10243f', '#173253', '#21456c', '#3a4a78', '#5d5078', '#24425a', '#7d5c70', '#0d1d35'];
+    var cell = 4;
+    for (var y = 0; y < h; y += cell) {
+      for (var x = 0; x < w; x += cell) {
+        if (rnd() > 0.42) continue;
+        ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        ctx.globalAlpha = 0.55 + rnd() * 0.4;
+        ctx.fillRect(x, y, cell, cell);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawNomandCanvas(canvas, url) {
+    if (!canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext('2d');
+    var w = canvas.width, h = canvas.height;
+    fallbackPixelBlocks(ctx, w, h);
+    if (!url) return;
+    var img = new Image();
+    img.decoding = 'async';
+    img.onload = function () {
+      try {
+        ctx.fillStyle = '#081426';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          var data = ctx.getImageData(0, 0, w, h);
+          var p = data.data;
+          for (var i = 0; i < p.length; i += 4) {
+            p[i] = Math.round(p[i] / 64) * 64;
+            p[i + 1] = Math.round(p[i + 1] / 64) * 64;
+            p[i + 2] = Math.round(p[i + 2] / 64) * 64;
+          }
+          ctx.putImageData(data, 0, 0);
+        } catch (_) {}
+      } catch (_) { fallbackPixelBlocks(ctx, w, h); }
+    };
+    img.onerror = function () { fallbackPixelBlocks(ctx, w, h); };
+    img.src = url;
+  }
+
+  function syncBackground(track) {
+    if (!root) return;
+    root.setAttribute('data-bg', bgMode);
+    var scene = els.bgScene;
+    if (!scene) return;
+    var cover = track && track.coverUrl ? String(track.coverUrl) : '';
+    var fallback = 'bg/red.jpg';
+    var key = bgMode + '|' + (track && track.id ? track.id : '') + '|' + cover;
+    if (bgRenderedKey === key) return;
+    bgRenderedKey = key;
+    if (bgMode === 'geometric' || bgMode === 'still') {
+      scene.innerHTML = '';
+      return;
+    }
+    if (bgMode === 'sora') {
+      scene.innerHTML = buildStarfieldSvg();
+      return;
+    }
+    if (bgMode === 'latent') {
+      scene.innerHTML = '<div class="ls-latent-mesh"></div><div class="ls-latent-dots"></div><div class="ls-latent-ribbon r1"></div><div class="ls-latent-ribbon r2"></div>';
+      return;
+    }
+    if (bgMode === 'monet') {
+      var murl = cover || fallback;
+      scene.innerHTML = '<img class="ls-bg-photo" src="' + escHtml(murl) + '" alt="" decoding="async" onerror="this.onerror=null;this.src=\'' + fallback + '\'"><div class="ls-monet-wash"></div><div class="ls-monet-split"></div>';
+      return;
+    }
+    if (bgMode === 'nomand') {
+      scene.innerHTML = '<canvas class="ls-bg-pixel" width="64" height="38" aria-hidden="true"></canvas><div class="ls-nomand-dots"></div><div class="ls-nomand-shade"></div>';
+      drawNomandCanvas(scene.querySelector('.ls-bg-pixel'), cover || fallback);
+      return;
+    }
+  }
+
+  function toggleBgPanel(show) {
+    if (!els.bgPop) return;
+    var hidden = els.bgPop.classList.contains('hidden');
+    var open = typeof show === 'boolean' ? show : hidden;
+    els.bgPop.classList.toggle('hidden', !open);
+    if (els.bgBtn) {
+      els.bgBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      els.bgBtn.classList.toggle('open', open);
+    }
+  }
+  function updateBgUI() {
+    if (els.bgBtn) {
+      els.bgBtn.setAttribute('aria-label', '切换全屏歌词背景，当前：' + bgName(bgMode));
+      els.bgBtn.setAttribute('title', '背景：' + bgName(bgMode));
+    }
+    if (!els.bgPop) return;
+    var cards = els.bgPop.querySelectorAll('[data-ls-bg]');
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].classList.toggle('active', cards[i].getAttribute('data-ls-bg') === bgMode);
+    }
+  }
+  function setBackground(id) {
+    var next = normalizeBg(id);
+    bgMode = next;
+    safeSet(BG_KEY, bgMode);
+    bgRenderedKey = '';
+    if (root) root.setAttribute('data-bg', bgMode);
+    updateBgUI();
+    syncBackground(getTrack());
+    toggleBgPanel(false);
   }
 
   function buildRoot() {
@@ -245,10 +427,12 @@
     root = document.createElement('div');
     root.id = 'lyric-stage';
     root.className = 'lyric-stage hidden';
+    root.setAttribute('data-bg', bgMode);
     root.setAttribute('aria-hidden', 'true');
     root.innerHTML =
       '<div class="ls-bg" aria-hidden="true">' +
         '<div class="ls-glow ls-glow-a"></div><div class="ls-glow ls-glow-b"></div>' +
+        '<div class="ls-bg-scene" id="ls-bg-scene"></div>' +
         '<div class="ls-shapes" id="ls-shapes"></div>' +
         '<div class="ls-vignette"></div>' +
       '</div>' +
@@ -266,6 +450,17 @@
         '<div class="ls-color-row">' +
           '<label class="ls-color-custom"><input type="color" id="ls-color-input" aria-label="自定义颜色" /><span class="ls-color-pick-dot">+</span><em>自定义颜色</em></label>' +
           '<button type="button" class="ls-color-reset" id="ls-color-reset">跟随主题</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ls-bg-pop hidden" id="ls-bg-pop" role="dialog" aria-label="全屏歌词背景">' +
+        '<div class="ls-bg-title">全屏歌词背景</div>' +
+        '<div class="ls-bg-grid">' +
+          BG_MODES.map(function (b) {
+            return '<button type="button" class="ls-bg-card" data-ls-bg="' + b.id + '" aria-label="' + b.name + '">' +
+              '<span class="ls-bg-thumb t-' + b.id + '"><span class="ls-bg-check" aria-hidden="true">✓</span></span>' +
+              '<span class="ls-bg-name">' + b.name + '</span>' +
+            '</button>';
+          }).join('') +
         '</div>' +
       '</div>' +
       '<main class="ls-stage" id="ls-stage" data-theme="lumi"></main>' +
@@ -292,6 +487,7 @@
     els.title = $('ls-title');
     els.artist = $('ls-artist');
     els.stage = $('ls-stage');
+    els.bgScene = $('ls-bg-scene');
     els.trans = $('ls-trans');
     els.cur = $('ls-cur');
     els.dur = $('ls-dur');
@@ -304,6 +500,8 @@
     els.like = $('ls-like');
     els.themes = $('ls-themes');
     els.shapes = $('ls-shapes');
+    els.bgBtn = $('ls-bg-btn');
+    els.bgPop = $('ls-bg-pop');
     els.colorBtn = $('ls-color-btn');
     els.colorPop = $('ls-color-pop');
     els.colorInput = $('ls-color-input');
@@ -313,23 +511,41 @@
     for (var i = 0; i < THEMES.length; i++) {
       html += '<button type="button" class="ls-theme-pill" data-ls-theme="' + THEMES[i].id + '" role="tab">' + THEMES[i].name + '</button>';
     }
+    html += '<button type="button" class="ls-bg-btn" id="ls-bg-btn" aria-label="切换全屏歌词背景" aria-expanded="false" aria-controls="ls-bg-pop">' + icon('bg') + '<span>背景</span></button>';
     html += '<button type="button" class="ls-color-btn" id="ls-color-btn" aria-label="自定义字体颜色" aria-expanded="false" aria-controls="ls-color-pop"><span class="ls-color-dot" aria-hidden="true"></span></button>';
     els.themes.innerHTML = html;
+    els.bgBtn = $('ls-bg-btn');
+    els.bgPop = $('ls-bg-pop');
     els.colorBtn = $('ls-color-btn');
     els.colorPop = $('ls-color-pop');
     els.colorInput = $('ls-color-input');
     els.colorReset = $('ls-color-reset');
     els.themes.addEventListener('click', function (e) {
+      var bgBtn = e.target.closest('#ls-bg-btn');
+      if (bgBtn) {
+        e.stopPropagation();
+        toggleColorPanel(false);
+        toggleBgPanel();
+        return;
+      }
       var cb = e.target.closest('#ls-color-btn');
       if (cb) {
         e.stopPropagation();
+        toggleBgPanel(false);
         toggleColorPanel();
         return;
       }
       var b = e.target.closest('[data-ls-theme]');
       if (!b) return;
       toggleColorPanel(false);
+      toggleBgPanel(false);
       setTheme(b.getAttribute('data-ls-theme'));
+    });
+    els.bgPop.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var card = e.target.closest('[data-ls-bg]');
+      if (!card) return;
+      setBackground(card.getAttribute('data-ls-bg'));
     });
     els.colorPop.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -351,9 +567,10 @@
       }
     });
     document.addEventListener('click', function (e) {
-      if (!els.colorPop || els.colorPop.classList.contains('hidden')) return;
-      if (e.target.closest && (e.target.closest('#ls-color-pop') || e.target.closest('#ls-color-btn'))) return;
-      toggleColorPanel(false);
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (els.colorPop && !els.colorPop.classList.contains('hidden') && !t.closest('#ls-color-pop') && !t.closest('#ls-color-btn')) toggleColorPanel(false);
+      if (els.bgPop && !els.bgPop.classList.contains('hidden') && !t.closest('#ls-bg-pop') && !t.closest('#ls-bg-btn')) toggleBgPanel(false);
     });
     $('ls-back').addEventListener('click', close);
     $('ls-play').addEventListener('click', function () { try { opts.playPause && opts.playPause(); } catch (_) {} setTimeout(function () { syncStage(false); }, 60); });
@@ -523,6 +740,7 @@
     var base = currentAccentBase();
     var c = hexToRgb(base);
     root.style.setProperty('--ls-accent', base);
+    root.style.setProperty('--ls-bg-accent', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.20)');
     root.style.setProperty('--ls-accent-bright', mixHex(base, '#ffffff', 0.58));
     root.style.setProperty('--ls-accent-2', mixHex(base, '#ffffff', 0.16));
     root.style.setProperty('--ls-accent-soft-text', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.72)');
@@ -951,6 +1169,7 @@
   function syncStage(force) {
     if (!root) return;
     var track = getTrack();
+    syncBackground(track);
     updateLikeUI();
     if (!track) {
       if (els.title) els.title.textContent = '随听音乐';
@@ -1282,6 +1501,7 @@
     document.addEventListener('keydown', function (e) {
       if (!stageOpen) return;
       if (e.key === 'Escape') {
+        if (els.bgPop && !els.bgPop.classList.contains('hidden')) { toggleBgPanel(false); return; }
         if (els.colorPop && !els.colorPop.classList.contains('hidden')) { toggleColorPanel(false); return; }
         close();
       }
@@ -1318,8 +1538,10 @@
     opts = callbacks || {};
     theme = normalizeTheme(safeGet(THEME_KEY) || 'lumi');
     customColor = normHex(safeGet(COLOR_KEY) || '');
+    bgMode = normalizeBg(safeGet(BG_KEY) || 'latent');
     buildRoot();
     applyAccentVars();
+    updateBgUI();
     try { document.body.classList.toggle('has-android-bridge', hasAndroidBridge()); } catch (_) {}
     var pfab = $('player-float');
     if (pfab && !pfab._lsBound) {
