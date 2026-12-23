@@ -32,7 +32,7 @@
   var THEMES = [
     { id: 'lumi', name: '流光', desc: '单行居中 · 逐字点亮' },
     { id: 'fume', name: '浮名', desc: '大字浮层 · 金色高亮' },
-    { id: 'cadenza', name: '心象', desc: '字散成云 · 光圈聚焦' },
+    { id: 'cadenza', name: '心象', desc: '字散成云 · 自然错落' },
     { id: 'partita', name: '云阶', desc: '阶梯错落 · 逐词推进' }
   ];
 
@@ -867,14 +867,14 @@
       var wtext = wg.map(function (x) { return x.text; }).join('');
       var r = hash01(seedText + ':' + wi + ':' + wtext);
       var scale;
-      if (isPunct[wi]) scale = 0.84;
-      else if (isMinor[wi]) scale = 0.68;
-      else if (wi === keyIdx && groups.length > 1) scale = 1.38;
-      else scale = 0.86 + r * 0.26;
+      if (isPunct[wi]) scale = 0.86;
+      else if (isMinor[wi]) scale = 0.72;
+      else if (wi === keyIdx && groups.length > 1) scale = 1.24;
+      else scale = 0.88 + r * 0.22;
       var jr = hash01(seedText + ':j:' + wi + ':' + wtext);
       var jag = 0;
       if (!(wi === keyIdx && groups.length > 1)) {
-        jag = (jr - 0.5) * 2 * (isMinor[wi] ? 0.18 : 0.11);
+        jag = (jr - 0.5) * 2 * (isMinor[wi] ? 0.14 : 0.08);
       }
       for (var ui = 0; ui < wg.length; ui++) {
         wg[ui].widx = wi;
@@ -975,6 +975,53 @@
     if (el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = 'normal';
   }
 
+  function layoutCadenza(cad, base, phase) {
+    if (!cad) return;
+    var items = Array.prototype.slice.call(cad.querySelectorAll('.ls-cad-item'));
+    if (!items.length) return;
+    var W = cad.clientWidth || Math.max(280, window.innerWidth || 360);
+    var H = cad.clientHeight || Math.max(280, (window.innerHeight || 800) * 0.56);
+    var maxW = Math.min(W * 0.86, 1180);
+    var gap = base * 0.52;
+    var rows = [], cur = [], curW = 0;
+    for (var i = 0; i < items.length; i++) {
+      var w = items[i].offsetWidth || base;
+      var add = cur.length ? gap + w : w;
+      if (cur.length && curW + add > maxW) {
+        rows.push({ items: cur, w: curW });
+        cur = []; curW = 0; add = w;
+      }
+      cur.push({ el: items[i], w: w });
+      curW += add;
+    }
+    if (cur.length) rows.push({ items: cur, w: curW });
+    var R = rows.length;
+    var rowStep = Math.min(H * 0.56 / Math.max(1, R), base * 1.38);
+    rowStep = Math.max(rowStep, base * 0.96);
+    var centerY = H * 0.50;
+    for (var r = 0; r < R; r++) {
+      var row = rows[r];
+      var offX = (r % 2 ? 1 : -1) * Math.min(base * 0.32, Math.max(0, (W - row.w) * 0.08));
+      var cursor = (W - row.w) / 2 + offX;
+      var rowY = centerY + (r - (R - 1) / 2) * rowStep;
+      for (var j = 0; j < row.items.length; j++) {
+        var it = row.items[j];
+        var el = it.el;
+        var cx = cursor + it.w / 2;
+        var xNorm = cx / W;
+        var wave = Math.sin(xNorm * Math.PI * 1.35 + phase + r * 0.8) * base * 0.16;
+        var drop = parseFloat(el.getAttribute('data-cj') || '0') * base * 0.09;
+        var cy = rowY + wave + drop;
+        var hw = it.w / 2, hh = (el.offsetHeight || base) / 2;
+        cx = Math.max(Math.min(cx, W - hw - 6), hw + 6);
+        cy = Math.max(Math.min(cy, H - hh - 6), hh + 6);
+        el.style.left = cx.toFixed(1) + 'px';
+        el.style.top = cy.toFixed(1) + 'px';
+        cursor += it.w + gap;
+      }
+    }
+  }
+
   function buildStageForLine(track, lines, idx, dur) {
     view.theme = theme;
     view.lineIdx = idx;
@@ -1030,34 +1077,28 @@
       fitLineToWidth(els.stage.querySelector('.ls-fume-line'), 20);
       makeUnitEls(els.stage.querySelector('.ls-fume-line'), units);
     } else if (theme === 'cadenza') {
-      // 心象：字散成云，当前字金圈聚焦；位置按行确定性生成，不抖动
+      // 心象：按阅读顺序铺成自然波浪字云；位置在渲染后按实际字宽测量排版，无圆环
       var base = clamp(Math.min(vw * 0.098, vh * 0.068), 22, 62);
-      base *= clamp(12 / Math.max(1, vis.length), 0.66, 1.12);
-      var rx = clamp(16 + vis.length * 1.6, 18, 34);
-      var ry = clamp(rx * 0.78, 14, 27);
+      base *= clamp(10 / Math.max(1, vis.length), 0.70, 1.08);
       var seed = ((idx + 5) * 131 + text.length * 17) >>> 0;
       var rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-      var ang0 = ((idx * 47 + 13) % 360) * Math.PI / 180;
+      var phase = idx * 1.37 + 0.6;
       html = '<div class="ls-cad">';
       for (var ci = 0; ci < vis.length; ci++) {
         var u = vis[ci];
-        var tr = Math.sqrt((ci + 0.55) / Math.max(1, vis.length));
-        var ang = ang0 + ci * 2.399963;
-        var px = 50 + Math.cos(ang) * tr * rx * 1.12 + (rnd() - 0.5) * 6;
-        var py = 50 + Math.sin(ang) * tr * ry * 1.12 + (rnd() - 0.5) * 6;
-        px = clamp(px, 13, 87); py = clamp(py, 15, 85);
-        var fsz = base * (0.72 + rnd() * 0.54);
-        var rot = (rnd() * 36 - 18).toFixed(1);
-        var delay = Math.round(ci * 46 + rnd() * 70);
-        html += '<span class="ls-cad-item" style="left:' + px.toFixed(1) + '%;top:' + py.toFixed(1) + '%;font-size:' + fsz.toFixed(1) + 'px;--rot:' + rot + 'deg">' +
+        var fsz = base * (0.86 + rnd() * 0.30);
+        var rot = (rnd() * 10 - 5).toFixed(1);
+        var drop = (rnd() * 2 - 1).toFixed(2);
+        html += '<span class="ls-cad-item" data-cj="' + drop + '" style="font-size:' + fsz.toFixed(1) + 'px;--rot:' + rot + 'deg">' +
           '<span class="ls-cad-inner">' +
-            '<span class="ls-cad-ring" aria-hidden="true"></span>' +
             '<span class="ls-u">' + escHtml(u.text) + '</span>' +
           '</span></span>';
       }
       html += '</div>';
       els.stage.innerHTML = html;
-      makeUnitEls(els.stage.querySelector('.ls-cad'), units);
+      var cadEl = els.stage.querySelector('.ls-cad');
+      makeUnitEls(cadEl, units);
+      layoutCadenza(cadEl, base, phase);
     } else {
       // 云阶：阶梯错落 + 刻度横线，当前行金色推进
       var maxCharsP = 4;
