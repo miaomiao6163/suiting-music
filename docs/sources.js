@@ -34,6 +34,13 @@
   const QISHUI_ALT_BASE = 'https://qs.91lx.cn/';
   const GD_BASE = 'https://music-api.gdstudio.xyz/api.php';
   const VKEYS_BASE = 'https://api.vkeys.cn/v2/music/tencent';
+  const VKEYS_LINK_BASE = 'https://api.vkeys.cn/music/tencent/song/link';
+  function isPublicWebOrigin() {
+    const P = window.SuiTingPlatform || {};
+    if (!P.isWeb) return false;
+    const h = String(location.hostname || '');
+    return !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(h);
+  }
   const KUWO_BASE = 'https://oiapi.net/api/Kuwo';
   const KUGOU_SEARCH = 'https://songsearch.kugou.com/song_search_v2';
   const KUGOU_PLAY = 'https://m.kugou.com/app/i/getSongInfo.php';
@@ -1081,23 +1088,55 @@
   async function resolveQQ(cand, quality) {
     const mid = (cand.meta && cand.meta.mid) || cand.sourceId;
     const qMap = { hires: '10', flac: '8', '320': '6', '128': '4' };
-    try {
-      const p = new URLSearchParams({ mid: mid, quality: qMap[quality] || '8' });
-      const d = await fetchJSON(VKEYS_BASE + '?' + p.toString(), {}, 9000);
-      const info = d && d.data;
-      if (info && info.url) {
-        const url = toHttps(info.url);
-        const tag = info.quality || (/\.flac/i.test(url) ? 'FLAC 无损' : '高音质');
-        return {
-          url: url,
-          qualityTag: /试听/.test(String(tag)) ? String(tag) : tag,
-          preview: /试听/.test(String(tag)),
-          duration: parseInterval(info.interval) || 0,
-          coverUrl: info.cover ? toHttps(info.cover) : ''
-        };
-      }
-    } catch (_) {}
-    return null;
+    const q = qMap[quality] || '8';
+    const tryV2 = async () => {
+      try {
+        const p = new URLSearchParams({ mid: mid, quality: q });
+        const d = await fetchJSON(VKEYS_BASE + '?' + p.toString(), {}, 9000);
+        let info = d && d.data;
+        if (Array.isArray(info)) info = info[0];
+        if (info && info.url) {
+          const url = toHttps(info.url);
+          const tag = info.quality || (/\.flac/i.test(url) ? 'FLAC 无损' : '高音质');
+          return {
+            url: url,
+            qualityTag: /试听/.test(String(tag)) ? String(tag) : tag,
+            preview: /试听/.test(String(tag)),
+            duration: parseInterval(info.interval) || 0,
+            coverUrl: info.cover ? toHttps(info.cover) : ''
+          };
+        }
+      } catch (_) {}
+      return null;
+    };
+    // V1.0.11 兜底：部分 VIP / 版权曲 v2 详情接口返回 503，但旧版 song/link 接口仍能拿到可播放 320k 直链
+    const tryLink = async () => {
+      try {
+        const p = new URLSearchParams({ mid: mid, quality: q });
+        const d = await fetchJSON(VKEYS_LINK_BASE + '?' + p.toString(), {}, 8000);
+        const info = d && (d.code === 0 || d.code === 200) ? d.data : null;
+        if (info && info.url) {
+          const url = toHttps(info.url);
+          return {
+            url: url,
+            qualityTag: String(info.kbps || '高音质').replace(/kbps/i, 'k').trim(),
+            preview: /试听/.test(String(info.message || '')),
+            duration: 0,
+            coverUrl: ''
+          };
+        }
+      } catch (_) {}
+      return null;
+    };
+    // 公开网页版：先走旧版 link（更快、对 VIP 曲更稳），失败再试 v2；App 端保持 v2 优先
+    if (isPublicWebOrigin()) {
+      const a = await tryLink();
+      if (a) return a;
+      return await tryV2();
+    }
+    const b = await tryV2();
+    if (b) return b;
+    return await tryLink();
   }
 
   // ===========================================================================
@@ -1449,7 +1488,8 @@
     const seen = new Set();
     (track.candidates || []).forEach(c => { if (c && c.sourceId) seen.add(c.source + ':' + c.sourceId); });
     const badSrc = (excludeSources || []).concat(['kugou']);
-    const srcList = SOURCE_ORDER.filter(s => !badSrc.includes(s));
+    // 公开网页版只有 QQ 接口支持跨域，扩展候选时也只搜 QQ，避免无效请求拖慢播放
+    const srcList = isPublicWebOrigin() ? ['qq'] : SOURCE_ORDER.filter(s => !badSrc.includes(s));
     if (!srcList.length) return out;
     const artist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
     const hasArtist = !!artist && artist !== '未知歌手';
