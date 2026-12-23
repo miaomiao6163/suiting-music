@@ -1,10 +1,10 @@
 /* ==========================================================================
-   随听音乐 V1.1.9 · Folia 风格全屏歌词舞台
+   随听音乐 V1.2.0 · Folia 风格全屏歌词舞台
    - 流光 / 浮名 / 心象 / 云阶 四款主题
-   - 逐字闪入：单字依次淡入上浮、白色高亮 + 粉紫光晕，随后过渡为各自不同的柔和字色
+   - 对齐 Folia 排版规则：词级字号差异 + 错落高低；银白已唱 / 金色当前词 / 单字白热高亮
    - 手机 / iPhone 网页 / 电脑浏览器统一响应式
-   - 网页版不提供悬浮歌词；安卓 App 通过原生悬浮窗显示在其他应用上层（可上下拖动、可关闭、可调字号/透明度）
-   - 性能：仅在舞台打开或安卓原生悬浮开启时运行 ticker；逐字高亮只更新发生变化的字
+   - 网页版不提供悬浮歌词；安卓 App 通过播放页右上角评论下方的独立入口开启原生悬浮窗
+   - 性能：仅动画单字，背景与已唱字零常驻动画；定时器 90ms 仅切换变化的状态类，无 60fps 重绘循环
    ========================================================================== */
 (function () {
   'use strict';
@@ -23,9 +23,8 @@
   var els = {};
   var stageOpen = false;
   var theme = 'lumi';
-  var rafId = 0;
+  var stageTimer = 0;
   var floatTimer = 0;
-  var lastFrameAt = 0;
 
   var view = {
     trackId: '',
@@ -38,6 +37,7 @@
     unitState: [],
     activeUnit: -2,
     activePartial: -1,
+    activeWord: -2,
     lineStart: 0,
     lineDur: 4
   };
@@ -211,7 +211,7 @@
       '<header class="ls-top">' +
         '<button type="button" class="ls-round-btn" id="ls-back" aria-label="退出全屏歌词">' + icon('back') + '</button>' +
         '<div class="ls-track-meta"><b id="ls-title">随听音乐</b><span id="ls-artist"></span></div>' +
-        (hasAndroidBridge() ? '<button type="button" class="ls-float-btn" id="ls-float-btn" aria-label="悬浮歌词">' + icon('float') + '<span id="ls-float-txt">悬浮歌词</span></button>' : '<span class="ls-top-spacer" aria-hidden="true"></span>') +
+        '<span class="ls-top-spacer" aria-hidden="true"></span>' +
       '</header>' +
       '<div class="ls-themes" id="ls-themes" role="tablist" aria-label="歌词动画样式"></div>' +
       '<main class="ls-stage" id="ls-stage" data-theme="lumi"></main>' +
@@ -248,8 +248,6 @@
     els.uprev = $('ls-prev');
     els.unex = $('ls-next');
     els.like = $('ls-like');
-    els.floatBtn = $('ls-float-btn');
-    els.floatTxt = $('ls-float-txt');
     els.themes = $('ls-themes');
     els.shapes = $('ls-shapes');
 
@@ -271,7 +269,6 @@
       try { opts.toggleLike && opts.toggleLike(); } catch (_) {}
       setTimeout(function () { try { syncStage(false); } catch (_) {} }, 40);
     });
-    if (els.floatBtn) els.floatBtn.addEventListener('click', toggleFloating);
     bindSeek(els.seek);
     buildShapes();
     syncThemeButtons();
@@ -317,10 +314,7 @@
     var out = [];
     for (var i = 0; i < SHAPE_DEFS.length; i++) {
       var d = SHAPE_DEFS[i];
-      var dx = (i % 2 ? -1 : 1) * (6 + (i % 4) * 3);
-      var dy = (i % 3 ? -1 : 1) * (6 + (i % 5) * 2);
-      var dur = 16 + (i % 6) * 3;
-      out.push('<svg class="ls-sh" viewBox="0 0 100 100" aria-hidden="true" style="left:' + d.x + '%;top:' + d.y + '%;color:' + d.c + ';opacity:' + d.o + ';--shs:' + d.s + ';--rot:' + d.rot + 'deg;--dx:' + dx + 'px;--dy:' + dy + 'px;--dur:' + dur + 's">' + shapeSvg(d.k, d.outline) + '</svg>');
+      out.push('<svg class="ls-sh" viewBox="0 0 100 100" aria-hidden="true" style="left:' + d.x + '%;top:' + d.y + '%;color:' + d.c + ';opacity:' + d.o + ';--shs:' + d.s + ';--rot:' + d.rot + 'deg">' + shapeSvg(d.k, d.outline) + '</svg>');
     }
     els.shapes.innerHTML = out.join('');
   }
@@ -390,29 +384,109 @@
   // ======================================================================
   // 舞台主题渲染（纯色状态 + 一次性入场动画，避免逐帧重绘闪烁）
   // ======================================================================
-  // 每个字一组确定性柔和色：相邻字色相明显错开，形成 Folia 式「一字一色」效果
-  function unitStyle(u, i) {
-    var code = 0;
-    var txt = String((u && u.text) || '');
-    for (var k = 0; k < txt.length; k++) code = (code * 31 + txt.charCodeAt(k)) >>> 0;
-    var hue = (code * 7 + (i + 1) * 53 + 18) % 360;
-    var delay = Math.min(760, Math.round(i * 44 + (i > 7 ? (i - 7) * 7 : 0)));
-    return '--u-c:hsl(' + hue + ' 92% 84%);--u-glow:hsla(' + hue + ',95%,72%,.62);--u-dim:hsla(' + hue + ',78%,82%,.27);--u-delay:' + delay + 'ms';
+  // ======================================================================
+  // Folia 词级排版：词内字号差异 + 上下错落（官方 wordScales / wordJags 的轻量实现）
+  // ======================================================================
+  var FUNCTION_WORDS = '的了在把是我你他她它们和与也就都着过吗呢吧啊呀哦被让给从向到这那之而又很';
+  var MINOR_LATIN = { a:1, an:1, the:1, of:1, to:1, in:1, on:1, at:1, me:1, my:1, with:1, and:1, or:1, is:1, i:1, you:1, it:1, by:1, for:1 };
+  var PUNCT_RE = /^[\s，。！？、,.!?;:：；…—\-~'"“”‘’()（）【】\[\]{}]+$/;
+  var CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+
+  function hash01(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+    return ((h >>> 0) % 10000) / 10000;
+  }
+
+  // 把可见字素分成词：拉丁词为一个词；连续 CJK 每 2 字成组（近似词典分词）；标点并入前词
+  function groupWords(units) {
+    var groups = [];
+    var cur = null;
+    var flush = function () { if (cur && cur.length) { groups.push(cur); cur = null; } };
+    for (var i = 0; i < units.length; i++) {
+      var u = units[i];
+      if (u.space) { flush(); continue; }
+      var txt = String(u.text || '');
+      if (PUNCT_RE.test(txt)) {
+        if (cur) cur.push(u); else { cur = [u]; }
+        continue;
+      }
+      if (CJK_RE.test(txt)) {
+        if (!cur) cur = [];
+        // 避免把标点算进字数：只数非标点单元
+        var cjkCount = 0;
+        for (var c = 0; c < cur.length; c++) if (!PUNCT_RE.test(String(cur[c].text || ''))) cjkCount++;
+        if (cjkCount >= 2) flush();
+        if (!cur) cur = [];
+        cur.push(u);
+        if (cur.length >= 2) flush();
+      } else {
+        flush();
+        cur = [u];
+        flush();
+      }
+    }
+    flush();
+    return groups;
+  }
+
+  function decorateUnits(units, seedText) {
+    var vis = visibleUnits(units);
+    var groups = groupWords(vis);
+    var totalChunks = 0, totalW = 0, isMinor = [], isPunct = [];
+    function visualLen(g) {
+      var n = 0;
+      for (var i = 0; i < g.length; i++) n += Math.max(1, g[i].weight || 1);
+      return n;
+    }
+    for (var gi = 0; gi < groups.length; gi++) {
+      var g = groups[gi];
+      var len = visualLen(g);
+      totalChunks += len;
+      var first = String(g[0].text || '').trim();
+      var punct = PUNCT_RE.test(first);
+      var minor = punct || (len === 1 && FUNCTION_WORDS.indexOf(first) >= 0) || (len > 1 && MINOR_LATIN[first.toLowerCase()] === 1);
+      isMinor.push(minor); isPunct.push(punct);
+      if (!minor) totalW++;
+    }
+    var keyIdx = -1, keyLen = -1;
+    for (var k = 0; k < groups.length; k++) {
+      if (isMinor[k]) continue;
+      var kl = visualLen(groups[k]);
+      if (keyIdx < 0 || kl >= keyLen) { keyIdx = k; keyLen = kl; }
+    }
+    for (var wi = 0; wi < groups.length; wi++) {
+      var wg = groups[wi];
+      var wtext = wg.map(function (x) { return x.text; }).join('');
+      var r = hash01(seedText + ':' + wi + ':' + wtext);
+      var scale;
+      if (isPunct[wi]) scale = 0.84;
+      else if (isMinor[wi]) scale = 0.70;
+      else if (wi === keyIdx && groups.length > 1) scale = 1.32;
+      else scale = 0.88 + r * 0.22;
+      var jr = hash01(seedText + ':j:' + wi + ':' + wtext);
+      var jag = 0;
+      if (!(wi === keyIdx && groups.length > 1)) {
+        jag = (jr - 0.5) * 2 * (isMinor[wi] ? 0.16 : 0.10);
+      }
+      for (var ui = 0; ui < wg.length; ui++) {
+        wg[ui].widx = wi;
+        wg[ui].wscale = scale;
+        wg[ui].wjag = jag;
+        wg[ui].wkey = wi === keyIdx;
+      }
+    }
+    // 未入组的空格等给默认
+    for (var v = 0; v < vis.length; v++) if (vis[v].widx == null) { vis[v].widx = 0; vis[v].wscale = 1; vis[v].wjag = 0; }
+    return units;
   }
 
   function unitHtml(u, i) {
     if (u.space) return '<span class="ls-space"></span>';
-    return '<span class="ls-u ls-enter" style="' + unitStyle(u, i) + '">' + escHtml(u.text) + '</span>';
-  }
-
-  function scheduleEnterCleanup() {
-    if (view.enterTimer) { clearTimeout(view.enterTimer); view.enterTimer = 0; }
-    view.enterTimer = setTimeout(function () {
-      view.enterTimer = 0;
-      for (var i = 0; i < view.unitEls.length; i++) {
-        if (view.unitEls[i] && view.unitEls[i].classList) view.unitEls[i].classList.remove('ls-enter');
-      }
-    }, 1700);
+    var sc = Number(u.wscale) || 1;
+    var jag = Number(u.wjag) || 0;
+    return '<span class="ls-w" style="--s:' + sc.toFixed(3) + ';--y:' + jag.toFixed(3) + 'em"><span class="ls-u">' + escHtml(u.text) + '</span></span>';
   }
 
   function makeUnitEls(container, allUnits) {
@@ -422,20 +496,20 @@
     view.unitState = [];
     view.activeUnit = -2;
     view.activePartial = -1;
+    view.activeWord = -2;
     view.activeRow = -2;
     view.rowEls = null;
     for (var i = 0; i < view.unitEls.length; i++) {
       view.unitState.push({ cls: '' });
     }
-    scheduleEnterCleanup();
   }
 
   function renderEmpty(text, spinner) {
-    if (view.enterTimer) { clearTimeout(view.enterTimer); view.enterTimer = 0; }
     view.units = [];
     view.unitEls = [];
     view.unitState = [];
     view.activeUnit = -2;
+    view.activeWord = -2;
     view.activeRow = -2;
     view.rowEls = null;
     if (els.stage) els.stage.innerHTML = '<div class="ls-empty">' + (spinner ? '<span class="ls-spin"></span>' : '') + '<span>' + escHtml(text) + '</span></div>';
@@ -469,6 +543,18 @@
     }
     return rows;
   }
+  function fitLineToWidth(el, minPx) {
+    if (!el) return;
+    var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+    var fs = parseFloat(el.style.fontSize || (cs && cs.fontSize) || 40) || 40;
+    var guard = 0;
+    while (el.scrollWidth > el.clientWidth + 1 && fs > minPx && guard++ < 48) {
+      fs -= 1;
+      el.style.fontSize = fs.toFixed(1) + 'px';
+    }
+    if (el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = 'normal';
+  }
+
   function buildStageForLine(track, lines, idx, dur) {
     view.theme = theme;
     view.lineIdx = idx;
@@ -480,6 +566,7 @@
     var vw = Math.max(320, window.innerWidth || 390);
     var vh = Math.max(480, window.innerHeight || 800);
     var units = splitUnits(text);
+    decorateUnits(units, String(text) + '|' + idx);
     var vis = visibleUnits(units);
     var html = '';
 
@@ -492,11 +579,12 @@
       len = Math.max(1, len);
       var maxWL = Math.min(vw * 0.88, 1220);
       var maxFL = vw >= 900 ? 78 : 58;
-      var fitL = clamp(Math.min(maxFL, maxWL / (len * 1.02), vh * 0.092), 22, maxFL);
+      var fitL = clamp(Math.min(maxFL, maxWL / (len * 1.20), vh * 0.092), 20, maxFL);
       html = '<div class="ls-lumi">' +
         '<div class="ls-line ls-lumi-line" style="font-size:' + fitL.toFixed(1) + 'px">' + units.map(unitHtml).join('') + '</div>' +
         '</div>';
       els.stage.innerHTML = html;
+      fitLineToWidth(els.stage.querySelector('.ls-lumi-line'), 20);
       makeUnitEls(els.stage.querySelector('.ls-lumi-line'), units);
     } else if (theme === 'fume') {
       // 浮名：当前行巨幅主字 + 前后行空间层次，像镜头在歌词文章里移动
@@ -506,7 +594,7 @@
       var maxCharsF = vw >= 900 ? 18 : 8;
       var maxWF = Math.min(vw * 0.92, 1180);
       var maxFF = vw >= 900 ? 94 : 56;
-      var fitF = clamp(Math.min(maxFF, maxWF / (Math.min(lenF, maxCharsF) * 1.02), vh * 0.086), 22, maxFF);
+      var fitF = clamp(Math.min(maxFF, maxWF / (Math.min(lenF, maxCharsF) * 1.28), vh * 0.086), 20, maxFF);
       var fp2 = lines[idx - 2] ? String(lines[idx - 2].text || '') : '';
       var fp1 = lines[idx - 1] ? String(lines[idx - 1].text || '') : '';
       var fn1 = lines[idx + 1] ? String(lines[idx + 1].text || '') : '';
@@ -519,6 +607,7 @@
         '<div class="ls-fume-ghost ls-fume-next2">' + escHtml(fn2) + '</div>' +
         '</div>';
       els.stage.innerHTML = html;
+      fitLineToWidth(els.stage.querySelector('.ls-fume-line'), 20);
       makeUnitEls(els.stage.querySelector('.ls-fume-line'), units);
     } else if (theme === 'cadenza') {
       // 心象：字散成云，当前字金圈聚焦；位置按行确定性生成，不抖动
@@ -541,9 +630,9 @@
         var rot = (rnd() * 36 - 18).toFixed(1);
         var delay = Math.round(ci * 46 + rnd() * 70);
         html += '<span class="ls-cad-item" style="left:' + px.toFixed(1) + '%;top:' + py.toFixed(1) + '%;font-size:' + fsz.toFixed(1) + 'px;--rot:' + rot + 'deg">' +
-          '<span class="ls-cad-inner" style="animation-delay:' + delay + 'ms">' +
+          '<span class="ls-cad-inner">' +
             '<span class="ls-cad-ring" aria-hidden="true"></span>' +
-            '<span class="ls-u ls-enter" style="' + unitStyle(u, ci) + '">' + escHtml(u.text) + '</span>' +
+            '<span class="ls-u">' + escHtml(u.text) + '</span>' +
           '</span></span>';
       }
       html += '</div>';
@@ -572,7 +661,7 @@
         var rowHtml = '';
         for (var pc = 0; pc < rows[pr].length; pc++) rowHtml += unitHtml(rows[pr][pc]);
         html += '<div class="ls-pat-row" style="--i:' + pr + '">' +
-          '<div class="ls-pat-inner" style="animation-delay:' + (pr * 55) + 'ms">' + rowHtml + '</div>' +
+          '<div class="ls-pat-inner">' + rowHtml + '</div>' +
           '</div>';
       }
       html += '</div>';
@@ -587,22 +676,40 @@
     if (!view.units.length || !view.unitEls.length) return;
     var res = progressToUnit(view.units, progress);
     var active = res.idx;
+    var activeWord = (active >= 0 && view.units[active]) ? view.units[active].widx : -1;
     var n = Math.min(view.units.length, view.unitEls.length);
+    var activeChanged = active !== view.activeUnit;
+    if (!activeChanged && activeWord === view.activeWord) return;
+
     for (var i = 0; i < n; i++) {
       var node = view.unitEls[i];
       var st = view.unitState[i];
-      if (!node || !st) continue;
+      var u = view.units[i];
+      if (!node || !st || !u) continue;
       var cls = '';
-      if (active >= 0) cls = i < active ? 'done' : (i === active ? 'active' : '');
+      if (active >= 0) {
+        if (i < active) cls += ' done';
+        else if (i === active) cls += ' active';
+      }
+      if (activeWord >= 0 && u.widx === activeWord) {
+        cls += ' w-cur';
+        if (i < active) cls += ' w-done';
+      }
+      cls = cls.trim();
       if (st.cls !== cls) {
-        if (st.cls) node.classList.remove(st.cls);
-        if (cls) node.classList.add(cls);
+        node.className = 'ls-u' + (cls ? ' ' + cls : '');
         st.cls = cls;
-        var cad = node.closest ? node.closest('.ls-cad-item') : null;
-        if (cad) cad.classList.toggle('active', cls === 'active');
+        if (activeChanged) {
+          var cad = node.closest ? node.closest('.ls-cad-item') : null;
+          if (cad) {
+            var isAct = cls.indexOf('active') >= 0;
+            if (cad._lsActive !== isAct) { cad.classList.toggle('active', isAct); cad._lsActive = isAct; }
+          }
+        }
       }
     }
-    if (view.rowEls && view.rowEls.length && active !== view.activeRow) {
+
+    if (view.rowEls && view.rowEls.length && (activeChanged || activeWord !== view.activeWord)) {
       var activeNode = view.unitEls[active] || null;
       var activeRow = -1;
       if (activeNode) {
@@ -619,6 +726,7 @@
       }
     }
     view.activeUnit = active;
+    view.activeWord = activeWord;
     view.activePartial = res.partial;
   }
 
@@ -710,23 +818,17 @@
     }
   }
 
-  function stageFrame(now) {
-    rafId = 0;
+  function stageTick() {
     if (!stageOpen) return;
-    if (now - lastFrameAt > 32) {
-      lastFrameAt = now;
-      try { syncStage(false); } catch (_) {}
-      try { syncFloatingTick(now); } catch (_) {}
-    }
-    rafId = requestAnimationFrame(stageFrame);
+    try { syncStage(false); } catch (_) {}
   }
   function startStageLoop() {
-    if (rafId) return;
-    lastFrameAt = 0;
-    rafId = requestAnimationFrame(stageFrame);
+    if (stageTimer) return;
+    stageTick();
+    stageTimer = setInterval(stageTick, 90);
   }
   function stopStageLoop() {
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (stageTimer) { clearInterval(stageTimer); stageTimer = 0; }
   }
 
   function open() {
@@ -870,7 +972,7 @@
         '<div class="ls-perm-card" role="dialog" aria-modal="true" aria-label="开启悬浮歌词权限">' +
           '<div class="ls-perm-ico">' + icon('float') + '</div>' +
           '<h3>开启「显示在其他应用上层」权限</h3>' +
-          '<p>首次使用悬浮歌词需要系统授权。开启后，切到后台继续听歌时屏幕顶部会显示动态歌词，可上下拖动位置，也可以随时在设置里关闭。</p>' +
+          '<p>首次使用悬浮歌词需要系统授权。开启后，切到后台继续听歌时屏幕顶部会显示动态歌词，可上下拖动位置，也可以在播放页右上角「悬浮歌词」按钮或设置里随时关闭。</p>' +
           '<div class="ls-perm-btns">' +
             '<button type="button" class="ls-perm-cancel" id="ls-perm-cancel">暂不开启</button>' +
             '<button type="button" class="ls-perm-go" id="ls-perm-go">去开启权限</button>' +
@@ -955,9 +1057,13 @@
     }
     var floatSettingBtn = $('settings-float-lyric');
     if (floatSettingBtn) floatSettingBtn.classList.toggle('on', on);
-    if (els.floatBtn) {
-      els.floatBtn.classList.toggle('on', on);
-      if (els.floatTxt) els.floatTxt.textContent = on ? '关闭悬浮' : '悬浮歌词';
+    var pf = $('player-float');
+    if (pf) {
+      pf.classList.toggle('on', on);
+      pf.setAttribute('aria-pressed', on ? 'true' : 'false');
+      pf.setAttribute('aria-label', on ? '关闭悬浮歌词' : '开启悬浮歌词');
+      var pft = $('player-float-txt');
+      if (pft) pft.textContent = on ? '悬浮中' : '悬浮歌词';
     }
   }
 
@@ -1006,6 +1112,15 @@
     opts = callbacks || {};
     theme = normalizeTheme(safeGet(THEME_KEY) || 'lumi');
     buildRoot();
+    try { document.body.classList.toggle('has-android-bridge', hasAndroidBridge()); } catch (_) {}
+    var pfab = $('player-float');
+    if (pfab && !pfab._lsBound) {
+      pfab._lsBound = true;
+      pfab.addEventListener('click', function () {
+        toggleFloating();
+        refreshSettingsUI();
+      });
+    }
     syncThemeButtons();
     bindGlobalEvents();
     updateFloatUI();
