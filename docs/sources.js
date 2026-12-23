@@ -1,6 +1,6 @@
 /* 随听音乐 · 音源层（无 DOM 依赖，可在浏览器 / Capacitor WebView / Node 中复用）
  *
- * 支持音源：汽水音乐(qishui)、网易云(netease)、QQ音乐(qq)、酷我(kuwo)、酷狗(kugou)
+ * 支持音源：汽水音乐(qishui)、网易云(netease)、QQ音乐(qq)、哔哩哔哩(bilibili)、酷我(kuwo)、酷狗(kugou)
  *  - 汽水音乐：抖音车机公开检索接口 + 汽水分享页（音频直链 + KRC 歌词 + 翻译）+ qs.91lx.cn 兜底
  *  - 网易云：GD Studio API
  *  - QQ：vkeys API
@@ -16,15 +16,16 @@
   // ---------------------------------------------------------------------------
   // 常量
   // ---------------------------------------------------------------------------
-  const SOURCE_ORDER = ['qishui', 'netease', 'qq', 'kuwo', 'kugou'];
+  const SOURCE_ORDER = ['qishui', 'netease', 'qq', 'bilibili', 'kuwo', 'kugou'];
   const SOURCE_LABELS = {
     qishui: '汽水音乐',
     netease: '网易云音乐',
     qq: 'QQ音乐',
     kuwo: '酷我音乐',
-    kugou: '酷狗音乐'
+    kugou: '酷狗音乐',
+    bilibili: '哔哩哔哩'
   };
-  const SOURCE_SHORT = { qishui: '汽水', netease: '网易云', qq: 'QQ', kuwo: '酷我', kugou: '酷狗' };
+  const SOURCE_SHORT = { qishui: '汽水', netease: '网易云', qq: 'QQ', bilibili: 'B站', kuwo: '酷我', kugou: '酷狗' };
   const FEED_SOURCES = ['qishui', 'netease', 'qq'];
   function normalizeFeedSource(src) {
     src = String(src || 'qishui').toLowerCase();

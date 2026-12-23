@@ -195,7 +195,7 @@
           return {
             file: file, title: r.title || '', artist: r.artist || '', cover: r.cover || '',
             kind: r.kind || 'audio', path: 'web:' + r.id, ready: true,
-            size: (r.blob && r.blob.size) || r.size || 0, at: r.at || 0, blobUrl: blobUrl, lyrics: r.lyrics || '', isWeb: true
+            size: (r.blob && r.blob.size) || r.size || 0, at: r.at || 0, blobUrl: blobUrl, lyrics: r.lyrics || '', source: r.source || '', isWeb: true
           };
         });
       }).catch(function () { return []; });

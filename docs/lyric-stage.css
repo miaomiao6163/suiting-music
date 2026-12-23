@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.2.0 · Folia 风格全屏歌词舞台
+   随听音乐 V1.2.0 · Folia 风格随听模式
    - 浮名 / 流光 / 心象 / 云阶 四主题
    - Folia 原生配色层级：未唱冷灰蓝 / 已唱银白 / 当前词暖金 / 当前字白热高亮
    - 词级字号差异 + 错落高低；只给当前字做一次轻量弹入，背景与已唱字零常驻动画
@@ -114,6 +114,8 @@
   background: radial-gradient(circle at 30% 25%, rgba(255, 224, 150, .26), rgba(255, 209, 102, .06) 70%), rgba(255, 255, 255, .03);
   border: 1px solid rgba(255, 209, 102, .2);
 }
+.ls-set-ico.ls-set-logo { background: #15151c; border-color: rgba(255, 255, 255, .12); overflow: hidden; padding: 0; }
+.ls-set-ico.ls-set-logo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; }
 .ls-set-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .ls-set-txt b { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 650; color: rgba(255, 255, 255, .94); }
 .ls-set-txt small { font-size: 11px; line-height: 1.42; color: var(--faint, rgba(255, 255, 255, .45)); font-weight: 400; }
@@ -130,7 +132,7 @@
 #modal-settings .sheet-card::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .14); border-radius: 4px; }
 
 /* ==========================================================================
-   全屏歌词舞台
+   随听模式
    ========================================================================== */
 .lyric-stage {
   --ls-accent: #ffd166;

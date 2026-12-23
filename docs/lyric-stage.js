@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.2 · Folia 风格全屏歌词舞台
+   随听音乐 V1.5.3 · Folia 风格随听模式
    - 流光 / 浮名 / 心象 / 云阶 / 莫奈 / 商籁 / 绘光 七款主题（商籁为刊版排版，绘光为舞台光束）
    - 七套背景（新增自定义图片）与轻量背景参数；跟随封面自动取色
    - 播放队列拼贴（Lattice）：Metro 风封面墙 + 当前歌曲展开卡片 + 实时歌词
@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var STAGE_VER = '1.5.2';
+  var STAGE_VER = '1.5.3';
   var THEME_KEY = 'suiting_lyric_theme_v1';
   var COLOR_KEY = 'suiting_lyric_stage_color_v1';
   var AUTO_COLOR_KEY = 'suiting_lyric_auto_color_v1';
@@ -477,7 +477,7 @@
   }
 
   // ======================================================================
-  // 根节点（全屏歌词舞台）
+  // 根节点（随听模式）
   // ======================================================================
   function icon(name) {
     if (name === 'back') return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
@@ -496,7 +496,7 @@
   }
 
   // ======================================================================
-  // 全屏歌词背景（对照 Folia 背景类型：几何 / 星空 / 隐现 / 莫奈 / 漫游 / 极简）
+  // 随听模式背景（对照 Folia 背景类型：几何 / 星空 / 隐现 / 莫奈 / 漫游 / 极简）
   // 全部为静态图层：无持续动画、无动画模糊，切换时只重建一次 DOM
   // ======================================================================
   function seededRandom(seed) {
@@ -661,7 +661,7 @@
   }
   function updateBgUI() {
     if (els.bgBtn) {
-      els.bgBtn.setAttribute('aria-label', '切换全屏歌词背景与参数，当前：' + bgName(bgMode));
+      els.bgBtn.setAttribute('aria-label', '切换随听模式背景与参数，当前：' + bgName(bgMode));
       els.bgBtn.setAttribute('title', '背景：' + bgName(bgMode));
     }
     if (!els.bgPop) return;
@@ -776,7 +776,7 @@
         '<div class="ls-vignette"></div>' +
       '</div>' +
       '<header class="ls-top">' +
-        '<button type="button" class="ls-round-btn" id="ls-back" aria-label="退出全屏歌词">' + icon('back') + '</button>' +
+        '<button type="button" class="ls-round-btn" id="ls-back" aria-label="退出随听模式">' + icon('back') + '</button>' +
         '<div class="ls-track-meta"><b id="ls-title">随听音乐</b><span id="ls-artist"></span></div>' +
         '<button type="button" class="ls-round-btn ls-top-btn" id="ls-queue-btn" aria-label="播放队列拼贴" title="播放队列拼贴">' + icon('queue') + '</button>' +
         '<button type="button" class="ls-round-btn ls-top-btn" id="ls-tune-btn" aria-label="歌词页设置" title="歌词页设置" aria-expanded="false" aria-controls="ls-tune-pop">' + icon('tune') + '</button>' +
@@ -793,7 +793,7 @@
           '<button type="button" class="ls-color-reset" id="ls-color-reset">跟随主题</button>' +
         '</div>' +
       '</div>' +
-      '<div class="ls-bg-pop hidden" id="ls-bg-pop" role="dialog" aria-label="全屏歌词背景与参数">' +
+      '<div class="ls-bg-pop hidden" id="ls-bg-pop" role="dialog" aria-label="随听模式背景与参数">' +
         '<div class="ls-panel-head"><div class="ls-bg-title">背景与样式</div><button type="button" class="ls-panel-x" data-close-pop="bg" aria-label="关闭">×</button></div>' +
         '<div class="ls-bg-grid">' +
           BG_MODES.map(function (b) {
@@ -835,7 +835,7 @@
       '<section class="ls-lattice hidden" id="ls-lattice" aria-hidden="true">' +
         '<div class="lt-veil"></div><div class="lt-vignette"></div>' +
         '<header class="lt-head">' +
-          '<button type="button" class="ls-round-btn" id="lt-back" aria-label="返回全屏歌词">' + icon('back') + '</button>' +
+          '<button type="button" class="ls-round-btn" id="lt-back" aria-label="返回随听模式">' + icon('back') + '</button>' +
           '<div class="lt-title"><b>播放队列</b><span id="lt-count"></span></div>' +
           '<button type="button" class="ls-round-btn" id="lt-tune-btn" aria-label="拼贴设置" aria-expanded="false">' + icon('gear') + '</button>' +
         '</header>' +
@@ -883,7 +883,7 @@
     for (var i = 0; i < THEMES.length; i++) {
       html += '<button type="button" class="ls-theme-pill" data-ls-theme="' + THEMES[i].id + '" role="tab">' + THEMES[i].name + '</button>';
     }
-    var tools = '<button type="button" class="ls-bg-btn" id="ls-bg-btn" aria-label="切换全屏歌词背景" aria-expanded="false" aria-controls="ls-bg-pop">' + icon('bg') + '<span>背景</span></button>' +
+    var tools = '<button type="button" class="ls-bg-btn" id="ls-bg-btn" aria-label="切换随听模式背景" aria-expanded="false" aria-controls="ls-bg-pop">' + icon('bg') + '<span>背景</span></button>' +
       '<button type="button" class="ls-color-btn" id="ls-color-btn" aria-label="自定义字体颜色" aria-expanded="false" aria-controls="ls-color-pop"><span class="ls-color-dot" aria-hidden="true"></span></button>';
     els.themes.innerHTML = '<div class="ls-theme-scroll" id="ls-theme-scroll" role="presentation">' + html + '</div><div class="ls-theme-tools">' + tools + '</div>';
     els.bgBtn = $('ls-bg-btn');
@@ -1242,7 +1242,7 @@
     }
     if (root) root.setAttribute('data-theme', theme);
     var sub = $('settings-lyric-theme-sub');
-    if (sub) sub.textContent = '当前：' + themeName(theme) + ' · 进入全屏歌词（手机 / 电脑）';
+    if (sub) sub.textContent = '当前：' + themeName(theme) + ' · 进入随听模式（手机 / 电脑）';
   }
 
   function defaultAccentForTheme(id) {
@@ -2762,7 +2762,7 @@
     customColor = normHex(safeGet(COLOR_KEY) || '');
     var savedBg = safeGet(BG_KEY);
     if (safeGet(BG_DEFAULT_SEEN_KEY) !== '1') {
-      // V1.5.2：「莫奈」设为新的默认全屏歌词背景；仅迁移旧默认值（空 / 隐现），保留用户主动选过的其它背景
+      // V1.5.3：「莫奈」设为新的默认随听模式背景；仅迁移旧默认值（空 / 隐现），保留用户主动选过的其它背景
       if (!savedBg || savedBg === 'latent') { savedBg = 'monet'; safeSet(BG_KEY, 'monet'); }
       safeSet(BG_DEFAULT_SEEN_KEY, '1');
     }

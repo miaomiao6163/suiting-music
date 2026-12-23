@@ -1,5 +1,21 @@
 # 更新日志
 
+## V1.5.3 — 2026-12-24
+
+（versionCode 10503）
+
+**B 站音乐导入与离线缓存**
+- 导入弹窗新增哔哩哔哩支持：粘贴 B 站 App「复制链接」得到的分享文案或链接（如 `https://www.bilibili.com/video/BV1q4FTeBEMj?p=1`），自动识别对应分 P 的歌名、歌手、封面、时长与最高码率音频，加入「我的喜欢」并可直接播放；支持 `b23.tv` 短链与合集分 P。
+- 导入成功后自动把音频下载并保存到软件本地缓存（网页/安卓 WebView 使用 IndexedDB，安卓同时写入本地下载目录），并记录 `bili` 缓存 id；视频被下架或直链过期后仍从本地缓存离线播放，重启 App 自动回填缓存。播放页与「更多 → 下载」可手动再次保存，缓存音频也会出现在「我的 → 下载」。
+- B 站直链到期自动刷新（`api.bilibili.com` playurl）；安卓端通过 CapacitorHttp 原生通道携带 Referer/UA 请求，绕开跨域限制。
+
+**随听模式改名与 LOGO**
+- 播放页「更多」面板与设置页的「全屏歌词」「全屏歌词舞台」统一改名为「随听模式」，入口圆形图标与设置图标换成随听音乐 App 自身 LOGO（`icons/icon-192.png`）；七套背景、主题与全部歌词设置保持不变。
+
+**发布信息**
+- 网页版缓存 `?v=153` / `suiting-shell-v153-1`，GitHub Pages 同步新名称、LOGO 与 B 站导入逻辑；本地 `server.py` 已把 `bilibili.com` / `bilivideo.com` / `hdslb.com` 加入白名单并补 Referer。GitHub Pages 静态站受 B 站跨域限制时，B 站导入请用安卓 App 或本地 `server.py` 打开网页版。
+- APK：`SuiTing-Music-v1.5.3.apk`（7572740 字节，sha256 `0568274dfaa578b440e295f0dfd22216a0d133e97b1470e0f5e0e107bb9d2c59`），versionCode 10503 / versionName 1.5.3。
+
 ## V1.5.2 — 2026-12-24
 
 （versionCode 10502）
