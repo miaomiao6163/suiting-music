@@ -1,20 +1,20 @@
 {
- "tag_name": "v1.0.15",
- "web_tag_name": "v1.0.15",
- "name": "V1.0.15 · 随听音乐",
- "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.15",
- "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.15",
- "body": "1. 修复歌单导入倒序：导入「我的喜欢」或歌单时严格保持汽水音乐里的原始顺序，歌单顶部第一首不会再被翻到底部\n2. 汽水默认流新增按你的汽水歌单推荐的「视频音乐」：每 5 首音频混入 1 个视频音乐，支持自动播放与横屏旋转\n3. 随听页新增独立「视频」模式：只刷按你歌单常听歌手推荐的汽水视频音乐\n4. GitHub Actions 每 30 分钟自动刷新个性化音频流与视频流；升级后自动清除旧默认池，立即刷到新内容",
- "assets": [
-  {
-   "name": "随听音乐_V1.0.15.apk",
-   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.15/SuiTing-Music-v1.0.15.apk",
-   "url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.15/SuiTing-Music-v1.0.15.apk",
-   "size": 5617422,
-   "source": "GitHub Release"
-  }
- ],
- "download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.15/SuiTing-Music-v1.0.15.apk",
- "download_source": "GitHub Release",
- "extract_code": ""
+  "tag_name": "v1.0.15",
+  "web_tag_name": "v1.0.15",
+  "name": "V1.0.15 · 随听音乐",
+  "html_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
+  "web_html_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
+  "body": "1. 修复歌单导入倒序：导入「我的喜欢」或歌单时严格保持汽水音乐里的原始顺序，歌单顶部第一首不会再被翻到底部\n2. 汽水默认流新增按你的汽水歌单推荐的「视频音乐」：每 5 首音频混入 1 个视频音乐，支持自动播放与横屏旋转\n3. 随听页新增独立「视频」模式：只刷按你歌单常听歌手推荐的汽水视频音乐\n4. GitHub Actions 每 30 分钟自动刷新个性化音频流与视频流；升级后自动清除旧默认池，立即刷到新内容\n5. 更新包已切换为百度网盘下载（百度网盘提取码：cAE4）",
+  "assets": [
+    {
+      "name": "随听音乐_V1.0.15.apk",
+      "browser_download_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
+      "url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
+      "size": 5617422,
+      "source": "百度网盘"
+    }
+  ],
+  "download_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
+  "download_source": "百度网盘",
+  "extract_code": "cAE4"
 }
