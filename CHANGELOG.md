@@ -1,5 +1,19 @@
 # 更新日志
 
+## V1.1.3 — 2026-12-23
+
+（versionCode 10103）
+
+**安卓 APK 启动白屏闪退 · 根因修复**
+- 真正根因：V1.0.18 引入的原生方法 `AndroidNative.startFastUpdate` 在 smali 汇编时误用了 7 个寄存器（`invoke-static/range {v0 .. p5}`）去调用只有 6 个参数的 `FastUpdater.start(Context, String, String, String, String, String)`。Android/HarmonyOS 在 `MainActivity.onCreate` 创建 `AndroidNative` 并注册 JS 接口时触发类校验失败，App 白屏后立即退出；V1.0.18 / V1.1.1 / V1.1.2 都带有这段错误字节码
+- 修复：改为 `.registers 6` + `invoke-static/range {p0 .. p5}`（`MainActivity` 本身是 `Context`），重新汇编 `classes4.dex`；已反汇编确认调用寄存器为 `v0 ... v5`，方法参数数量正确
+- APK 保留 V1.0.18 稳定前端与全部功能：四款高清背景、16 线程多线路后台高速更新、通知栏/悬浮条/我的下载、下载完成自动安装、汽水歌单播放/歌词修复、我的页窄屏排版修复
+- 网页版继续保留首屏加载优化、WebP 背景与缩略图预加载/解码，版本同步到 V1.1.3
+
+**校验**
+- APK：`随听音乐_V1.1.3.apk`（6,798,710 字节，sha256 `ba2b676802f0cbbc159a3b77747e58565973eb251f0e9d4385449894e938e409`）
+- 本地 `file://` 前端初始化回归通过（无 JS 报错、默认绯红背景、版本 V1.1.3）；DEX 反汇编确认 `AndroidNative.startFastUpdate` 调用寄存器 6 个与参数匹配
+
 ## V1.1.2 — 2026-12-23
 
 （versionCode 10102）

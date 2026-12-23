@@ -1377,7 +1377,7 @@ body.st-web #settings-check-update { display: none !important; }
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .dock::after {
-    content: 'V1.1.2 · 按你的歌单发现新歌与视频';
+    content: 'V1.1.3 · 按你的歌单发现新歌与视频';
     margin-top: auto; padding: 12px 14px 0; font-size: 11px; color: rgba(255, 255, 255, .3); line-height: 1.6;
     border-top: 1px solid rgba(255, 255, 255, .07);
   }

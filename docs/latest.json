@@ -1,30 +1,30 @@
 {
-  "tag_name": "v1.1.2",
-  "web_tag_name": "v1.1.2",
-  "name": "V1.1.2 · 随听音乐",
+  "tag_name": "v1.1.3",
+  "web_tag_name": "v1.1.3",
+  "name": "V1.1.3 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "1. 修复 V1.1.1 安卓 APK 启动白屏闪退：APK 回滚为 V1.0.18 已在你手机上验证稳定的前端资源与启动链路（仅更新版本号到 V1.1.2），高速后台更新、四款背景、设置页与播放/歌词修复全部保留\n2. 网页版继续保持加载优化：核心脚本预加载 + defer 并行、Service Worker 预缓存、三张高清 WebP 背景与缩略图、切换背景解码完成整张替换，不出现模糊/黑块\n3. 网页版已同步到 V1.1.2（打开即最新，不提示更新）；安卓端装好 V1.1.2 后可在应用内检查更新",
+  "body": "1. 修复安卓 APK 启动白屏闪退（真正根因）：修正 AndroidNative.startFastUpdate 原生字节码中 invoke-static/range 寄存器数量错误（7 个寄存器调用 6 参数方法导致类校验失败），应用启动不再崩溃\n2. V1.1.3 APK 保留 V1.0.18 稳定的界面与全部功能：四款背景、16 线程多线路后台高速更新、通知栏/悬浮条/我的下载、下载完成自动安装、汽水歌单播放/歌词与我的页排版修复\n3. 网页版继续使用首屏加载优化与高清 WebP 背景/缩略图预加载，版本同步到 V1.1.3",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.1.2.apk",
+      "name": "SuiTing-Music-v1.1.3.apk",
       "browser_download_url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
       "url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
-      "size": 6798704,
-      "sha256": "44a9774e870a120c88a4cade48dde7f41e149cee9417b254827241fe73263d91",
+      "size": 6798710,
+      "sha256": "ba2b676802f0cbbc159a3b77747e58565973eb251f0e9d4385449894e938e409",
       "source": "应用内直链（多线路加速）"
     }
   ],
   "download_url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
   "download_source": "应用内直链（多线路加速）",
   "mirrors": [
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.2/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.2/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.2/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.2/SuiTing-Music-v1.1.2.apk",
-    "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.2/SuiTing-Music-v1.1.2.apk"
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.3/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.3/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.3/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.3/SuiTing-Music-v1.1.3.apk",
+    "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.3/SuiTing-Music-v1.1.3.apk"
   ],
-  "size": 6798704,
-  "sha256": "44a9774e870a120c88a4cade48dde7f41e149cee9417b254827241fe73263d91",
+  "size": 6798710,
+  "sha256": "ba2b676802f0cbbc159a3b77747e58565973eb251f0e9d4385449894e938e409",
   "extract_code": ""
 }
