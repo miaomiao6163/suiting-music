@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.10 · app.js（安卓新版；含 MP4 导入与评论同步）
+   随听音乐 V1.0.11 · app.js（安卓新版；更新源优先百度网盘链接）
    - 随听：抖音式上下滑刷歌（默认「流行」+ 打游戏 / 动感健身 / 日语），
      音源比例 70% 汽水 → 20% 网易云 → 10% 其它，按常听平台自适应；
      混入汽水视频卡（横屏播放 + 旋转动画）
@@ -14,9 +14,9 @@
   const S = window.SuitingSources;
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
-  // V1.0.10：当前版本 & 更新检测（对接 GitHub 仓库最新 Release）
-  const APP_VERSION = '1.0.10';
-  const APP_VERSION_CODE = 10;
+  // V1.0.11：当前版本 & 更新检测（优先 Pages latest.json 的百度网盘下载链接，GitHub API 兜底）
+  const APP_VERSION = '1.0.11';
+  const APP_VERSION_CODE = 11;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -3037,7 +3037,7 @@
   }
   function openSettingsModal() {
     if (el.settings_bg_note) el.settings_bg_note.textContent = (state.settings && state.settings.likesBg) ? '当前：已使用自定义背景图（覆盖整个 App）' : '当前：默认背景';
-    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 从 GitHub 仓库检查最新版本';
+    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 优先读取线上更新源（百度网盘下载链接）';
     openModal('modal-settings');
   }
   function onLikesBgPicked(e) {
@@ -3113,14 +3113,15 @@
       } catch (_) {}
       return null;
     }
-    try {
-      const j = await httpJSON(UPDATE_API_URL, { headers: { 'Accept': 'application/vnd.github+json' } }, 12000);
-      if (j && j.tag_name) return j;
-    } catch (_) {}
-    // 兜底 1：项目 Pages 上的 latest.json（不依赖 API 限额，浏览器直接可读；安卓版本号在这里）
+    // 优先读 Pages 上的 latest.json：新版本上传百度网盘后，维护者在这里同步 tag 与 download_url，
+    // 客户端检测到新版本后直接用百度网盘链接下载；GitHub API 仅作兜底，避免又把用户带去 GitHub 下载
     try {
       const fj = await httpJSON(UPDATE_FEED_URL, { cache: 'no-store' }, 10000);
       if (fj && fj.tag_name) return fj;
+    } catch (_) {}
+    try {
+      const j = await httpJSON(UPDATE_API_URL, { headers: { 'Accept': 'application/vnd.github+json' } }, 12000);
+      if (j && j.tag_name) return j;
     } catch (_) {}
     // 兜底 2：直接读 releases/latest 的跳转地址（不依赖 GitHub API 限额）
     try {
@@ -3146,7 +3147,9 @@
     if (el.update_later) el.update_later.textContent = '下次更新';
     if (el.update_status) {
       const P = window.SuiTingPlatform || {};
+      const rawTarget = String(rel.download_url || (Array.isArray(rel.assets) && rel.assets[0] && (rel.assets[0].browser_download_url || rel.assets[0].url)) || '');
       let tip = '点「现在更新」会直接下载新版本安装包，下载完成后自动弹出安装；点「下次更新」先关闭，下次打开软件会再提醒。';
+      if (/pan\.baidu\.com/i.test(rawTarget)) tip = '点「现在更新」会打开百度网盘最新版本下载页，下载安装包后覆盖安装即可，数据不丢；点「下次更新」先关闭，下次打开软件会再提醒。';
       if (P.isWeb) tip = '网页版：点「现在更新」会重新载入最新版页面；点「下次更新」关闭。';
       else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
       el.update_status.className = 'update-status';
@@ -3193,9 +3196,10 @@
     if (P.isWeb) { try { location.reload(); } catch (_) {} return; }
     if (window.AndroidNative) {
       const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
-      const target = (apk && (apk.browser_download_url || apk.url)) || htmlUrl;
+      // 优先使用更新配置里的 download_url（可指向百度网盘等最新版下载页）
+      const target = rel.download_url || (apk && (apk.browser_download_url || apk.url)) || htmlUrl;
       const apkName = (apk && apk.name) || ('SuiTing-Music-V' + tag + '.apk');
-      // V1.0.10：原生下载 APK，下载完成后自动拉起系统安装器
+      // V1.0.10：原生下载 APK，下载完成后自动拉起系统安装器（仅直链 .apk 使用）
       if (window.AndroidNative.downloadApk && /\.apk(\?|$)/i.test(String(target))) {
         try {
           window.AndroidNative.downloadApk(String(target), String(apkName));
@@ -3205,7 +3209,7 @@
       }
       if (window.AndroidNative.openExternal) {
         try { window.AndroidNative.openExternal(String(target)); } catch (_) {}
-        toast('已打开下载页面，下载完成后点安装即可升级');
+        toast(/pan\.baidu\.com/i.test(String(target)) ? '已打开百度网盘，下载后点安装即可升级' : '已打开下载页面，下载完成后点安装即可升级');
         return;
       }
     }
