@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=109" />
+  <link rel="stylesheet" href="style.css?v=110" />
   <style>html,body{background:#000;}</style>
 </head>
 <body>
@@ -157,7 +157,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.0.9</div>
+        <div class="mine-foot">随听音乐 · V1.0.10</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -333,6 +333,12 @@
       <h3>导入音乐</h3>
       <p class="modal-desc">粘贴歌单链接（网易云 / QQ / 汽水）或「歌名 - 歌手」列表，一键导入到歌单分类。</p>
       <textarea id="import-input" class="text-input" rows="4" placeholder="https://music.163.com/playlist?id=...&#10;或&#10;夜に駆ける - YOASOBI&#10;时过境迁 - 苏艺馨Chency"></textarea>
+      <div class="import-mp4-row">
+        <button type="button" id="import-pick-mp4" class="imp-mp4-btn">选择 MP4 文件</button>
+        <span id="import-mp4-note" class="imp-mp4-note">可导入手机里的音乐视频/MP4，按文件名或内嵌封面信息自动匹配歌曲并同步评论</span>
+        <input id="import-mp4-input" type="file" accept="video/mp4,.mp4,video/*" multiple hidden />
+      </div>
+      <div id="import-mp4-list" class="import-mp4-list hidden"></div>
       <div class="import-target-row">
         <label for="import-target-btn">导入到</label>
         <div class="imp-select" id="import-target-box">
@@ -458,7 +464,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.9 · 从 GitHub 仓库检查最新版本</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.10 · 从 GitHub 仓库检查最新版本</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -472,7 +478,10 @@
   <div id="modal-comments" class="modal bottom hidden">
     <div class="sheet-card sheet-tall">
       <div class="sheet-title" id="comments-title">评论</div>
+      <div id="comments-match" class="comments-match hidden"></div>
+      <div id="comments-sources" class="comments-sources hidden"></div>
       <div id="comments-list" class="comments-list scroll-y"></div>
+      <div id="comments-more" class="comments-more hidden"></div>
       <div class="comments-foot">评论区来自原音乐平台 · 仅供查看</div>
       <button type="button" class="sheet-cancel" data-close-modal="modal-comments">关闭</button>
     </div>
@@ -543,17 +552,18 @@
       <div id="update-ver" class="update-ver"></div>
       <div id="update-notes" class="update-notes scroll-y"></div>
       <div id="update-status" class="update-status"></div>
-      <div class="modal-btns">
-        <button type="button" class="ghost-btn" data-close-modal="modal-update">稍后</button>
-        <button type="button" id="update-go" class="primary-btn">立即更新</button>
+      <div class="modal-btns update-btns">
+        <button type="button" id="update-go" class="primary-btn">现在更新</button>
+        <button type="button" id="update-later" class="ghost-btn" data-close-modal="modal-update">下次更新</button>
       </div>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="platform.js?v=109"></script>
-  <script src="sources.js?v=109"></script>
-  <script src="app.js?v=109"></script>
+  <script src="platform.js?v=110"></script>
+  <script src="sources.js?v=110"></script>
+  <script src="localmedia.js?v=110"></script>
+  <script src="app.js?v=110"></script>
 </body>
 </html>

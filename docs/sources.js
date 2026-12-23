@@ -991,10 +991,11 @@
     } catch (_) { return null; }
   }
 
-  async function fetchNeteaseComments(id, limit) {
-    limit = limit || 30;
+  async function fetchNeteaseComments(id, limit, offset) {
+    limit = limit || 50;
+    offset = Number(offset) || 0;
     const j = await fetchJSON(NETEASE_API + '/v1/resource/comments/R_SO_4_' + encodeURIComponent(id) +
-      '?limit=' + limit + '&offset=0', { headers: neteaseHeaders() }, 9000);
+      '?limit=' + limit + '&offset=' + offset, { headers: neteaseHeaders() }, 9000);
     const out = [];
     const seen = new Set();
     const add = (c) => {
@@ -1022,9 +1023,14 @@
         images: images.slice(0, 9)
       });
     };
-    (j.hotComments || []).forEach(add);
-    (j.comments || []).forEach(add);
-    return { total: Number(j.total || 0) || out.length, comments: out.filter(x => x.content || (x.images && x.images.length)).slice(0, limit) };
+    if (offset === 0) (j.hotComments || []).forEach(add);
+    const rawComments = j.comments || [];
+    rawComments.forEach(add);
+    const comments = out.filter(x => x.content || (x.images && x.images.length)).slice(0, limit);
+    const total = Number(j.total || 0) || comments.length;
+    const nextOffset = offset + rawComments.length;
+    const more = !!(j.more !== undefined ? j.more : (rawComments.length >= limit && nextOffset < total));
+    return { total: total, comments: comments, more: more, nextOffset: nextOffset };
   }
 
   async function fetchNeteaseHotChart(limit) {
@@ -1068,7 +1074,7 @@
       coverUrl: toHttps(x.cover || ''),
       duration: parseInterval(x.interval),
       audioUrl: '',
-      meta: { mid: x.mid || '' }
+      meta: { mid: x.mid || '', songid: x.id || '' }
     }));
   }
 
@@ -1251,9 +1257,40 @@
     return [];
   }
 
-  // 只读评论：按当前歌曲的候选音源依次尝试（汽水分享页 / 网易云评论接口）
-  async function fetchCommentsForTrack(track, limit) {
-    limit = limit || 30;
+  // 只读评论：按单条候选音源取评论（汽水分享页 / 网易云评论接口）
+  async function fetchCommentsForCandidate(cand, limit, offset) {
+    limit = limit || 50;
+    offset = Number(offset) || 0;
+    if (!cand) return null;
+    try {
+      if (cand.source === 'qishui') {
+        const tid = cand.sourceId || (cand.meta && cand.meta.trackId);
+        if (!tid) return null;
+        const s = await fetchQishuiShare(tid);
+        if (s && Array.isArray(s.comments) && s.comments.length) {
+          return {
+            source: 'qishui', sourceName: SOURCE_LABELS.qishui,
+            total: s.commentCount || s.comments.length, comments: s.comments.slice(0, limit),
+            more: false, nextOffset: s.comments.length, candidate: cand
+          };
+        }
+      } else if (cand.source === 'netease') {
+        const id = (cand.meta && cand.meta.urlId) || cand.sourceId;
+        if (!id) return null;
+        const r = await fetchNeteaseComments(id, limit, offset);
+        if (r && r.comments && r.comments.length) {
+          return {
+            source: 'netease', sourceName: SOURCE_LABELS.netease, total: r.total, comments: r.comments,
+            more: !!r.more, nextOffset: r.nextOffset || 0, candidate: cand
+          };
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+  // 按当前歌曲的候选音源依次尝试（汽水分享页 / 网易云评论接口）
+  async function fetchCommentsForTrack(track, limit, offset) {
+    limit = limit || 50;
     if (!track) return null;
     const cands = Array.isArray(track.candidates) ? track.candidates.slice() : [];
     if (!cands.length && track.source) {
@@ -1263,26 +1300,8 @@
     cands.sort((a, b) => srcOrder.indexOf(a.source) - srcOrder.indexOf(b.source));
     for (const c of cands) {
       if (!c) continue;
-      try {
-        if (c.source === 'qishui') {
-          const tid = c.sourceId || (c.meta && c.meta.trackId);
-          if (!tid) continue;
-          const s = await fetchQishuiShare(tid);
-          if (s && Array.isArray(s.comments) && s.comments.length) {
-            return {
-              source: 'qishui', sourceName: SOURCE_LABELS.qishui,
-              total: s.commentCount || s.comments.length, comments: s.comments.slice(0, limit)
-            };
-          }
-        } else if (c.source === 'netease') {
-          const id = (c.meta && c.meta.urlId) || c.sourceId;
-          if (!id) continue;
-          const r = await fetchNeteaseComments(id, limit);
-          if (r && r.comments && r.comments.length) {
-            return { source: 'netease', sourceName: SOURCE_LABELS.netease, total: r.total, comments: r.comments };
-          }
-        }
-      } catch (_) {}
+      const r = await fetchCommentsForCandidate(c, limit, offset);
+      if (r) return r;
     }
     return null;
   }
@@ -1488,7 +1507,8 @@
   }
 
   async function fetchLyricsForTrack(track) {
-    if (!track || track.isLocal) return { lines: [], state: 'none' };
+    if (!track) return { lines: [], state: 'none' };
+    if (track.isLocal && !(Array.isArray(track.candidates) && track.candidates.length)) return { lines: [], state: 'none' };
     const cands = Array.isArray(track.candidates) ? track.candidates : [];
     const mainArtist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
     const lyrQuery = mainArtist && mainArtist !== '未知歌手' ? (track.title + ' ' + mainArtist) : track.title;
@@ -1589,7 +1609,7 @@
     // V1.0.3 新增
     searchQishuiVideo, qishuiVideoPlayUrl, qishuiPlaylistDetail, fetchQishuiHotChart, fetchQishuiFeed,
     fetchNeteaseHotChart, fetchQQHotChart, fetchHotChart,
-    fetchCommentsForTrack, fetchNeteaseComments, fetchNeteaseLyric, fetchNeteaseSongDetail,
+    fetchCommentsForTrack, fetchCommentsForCandidate, fetchNeteaseComments, fetchNeteaseLyric, fetchNeteaseSongDetail,
     // V1.0.7 新增：坏音源文案识别 / 评论图片抽取
     isBadSourceText, isBadRow, collectCommentImages, extractImageUrls
   };

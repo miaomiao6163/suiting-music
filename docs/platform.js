@@ -232,6 +232,108 @@
     }
   };
 
+  // ---------------- 3.5) 本地 MP4 媒体库（IndexedDB，跨启动保留导入的 MP4） ----------------
+  var LDB_NAME = 'suiting-local-media', LDB_VER = 1, LSTORE = 'items';
+  function localIdbOpen() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('NO_IDB')); return; }
+      var req;
+      try { req = indexedDB.open(LDB_NAME, LDB_VER); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(LSTORE)) db.createObjectStore(LSTORE, { keyPath: 'id' });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error('IDB_OPEN')); };
+    });
+  }
+  var localMedia = ST.localMedia = {
+    _urls: {},
+    list: function () {
+      return localIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var t = db.transaction(LSTORE, 'readonly');
+          var req = t.objectStore(LSTORE).getAll();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror = function () { reject(req.error || new Error('IDB_GET')); };
+          t.oncomplete = function () { try { db.close(); } catch (e) {} };
+        });
+      }).then(function (recs) {
+        recs.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+        return recs.map(function (r) {
+          var blobUrl = '';
+          try {
+            if (localMedia._urls[r.id]) blobUrl = localMedia._urls[r.id];
+            else if (r.blob) { blobUrl = URL.createObjectURL(r.blob); localMedia._urls[r.id] = blobUrl; }
+          } catch (e) {}
+          return {
+            id: r.id, title: r.title || '', artist: r.artist || '', album: r.album || '',
+            cover: r.cover || '', duration: r.duration || 0, fileName: r.fileName || '',
+            size: (r.blob && r.blob.size) || r.size || 0, at: r.at || 0,
+            candidates: Array.isArray(r.candidates) ? r.candidates : [],
+            matchQuery: r.matchQuery || '', blobUrl: blobUrl
+          };
+        });
+      }).catch(function () { return []; });
+    },
+    save: function (rec) {
+      rec = rec || {};
+      var id = String(rec.id || ('lm_' + Date.now() + '_' + Math.floor(Math.random() * 1e6)));
+      var out = {
+        id: id, blob: rec.blob || null, size: (rec.blob && rec.blob.size) || rec.size || 0,
+        title: String(rec.title || ''), artist: String(rec.artist || ''), album: String(rec.album || ''),
+        cover: String(rec.cover || ''), duration: Number(rec.duration) || 0,
+        fileName: String(rec.fileName || ''), at: rec.at || Date.now(),
+        tags: rec.tags || {},
+        candidates: Array.isArray(rec.candidates) ? rec.candidates : [],
+        matchQuery: String(rec.matchQuery || '')
+      };
+      return localIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var t = db.transaction(LSTORE, 'readwrite');
+          var req = t.objectStore(LSTORE).put(out);
+          req.onsuccess = function () { resolve(out); };
+          req.onerror = function () { reject(req.error || new Error('IDB_PUT')); };
+          t.oncomplete = function () { try { db.close(); } catch (e) {} };
+        });
+      });
+    },
+    updateMeta: function (id, patch) {
+      return localIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var t = db.transaction(LSTORE, 'readwrite');
+          var store = t.objectStore(LSTORE);
+          var g = store.get(String(id));
+          g.onsuccess = function () {
+            var rec = g.result;
+            if (!rec) { resolve(null); return; }
+            patch = patch || {};
+            ['title', 'artist', 'album', 'cover', 'duration', 'candidates', 'matchQuery', 'tags'].forEach(function (k) {
+              if (patch[k] !== undefined) rec[k] = patch[k];
+            });
+            store.put(rec);
+          };
+          g.onerror = function () { reject(g.error || new Error('IDB_GET')); };
+          t.oncomplete = function () { try { db.close(); } catch (e) {} resolve(true); };
+          t.onerror = function () { reject(t.error || new Error('IDB_PUT')); };
+        });
+      }).catch(function () { return false; });
+    },
+    del: function (id) {
+      id = String(id || '');
+      try { if (localMedia._urls[id]) { URL.revokeObjectURL(localMedia._urls[id]); delete localMedia._urls[id]; } } catch (e) {}
+      return localIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var t = db.transaction(LSTORE, 'readwrite');
+          var req = t.objectStore(LSTORE).delete(id);
+          req.onsuccess = function () { resolve(true); };
+          req.onerror = function () { reject(req.error || new Error('IDB_DEL')); };
+          t.oncomplete = function () { try { db.close(); } catch (e) {} };
+        });
+      }).catch(function () { return false; });
+    }
+  };
+
   // ---------------- 4) URL 里携带的分享链接（?share= / ?url= / ?text= / share_target） ----------------
   ST.sharedTextFromUrl = function () {
     try {

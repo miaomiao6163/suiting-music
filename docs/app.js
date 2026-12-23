@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.9 · app.js（安卓 / iOS / 网页版通用）
+   随听音乐 V1.0.10 · app.js（安卓新版；含 MP4 导入与评论同步）
    - 随听：抖音式上下滑刷歌（默认「流行」+ 打游戏 / 动感健身 / 日语），
      音源比例 70% 汽水 → 20% 网易云 → 10% 其它，按常听平台自适应；
      混入汽水视频卡（横屏播放 + 旋转动画）
@@ -14,9 +14,9 @@
   const S = window.SuitingSources;
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
-  // V1.0.9：当前版本 & 更新检测（对接 GitHub 仓库最新 Release）
-  const APP_VERSION = '1.0.9';
-  const APP_VERSION_CODE = 9;
+  // V1.0.10：当前版本 & 更新检测（对接 GitHub 仓库最新 Release）
+  const APP_VERSION = '1.0.10';
+  const APP_VERSION_CODE = 10;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -158,8 +158,9 @@
   const MODES = {
     pop: {
       name: '默认',
-      desc: '全部音乐 · 随机推荐',
-      keywords: ['热门歌曲', '抖音热歌', '流行歌曲', '华语流行', '热歌', '情歌', '宝藏歌曲', '2026 热歌', '流行 男声', '流行 女声', '翻唱 热门', '民谣 流行', 'R&B 流行', '说唱 流行', '粤语 经典', '怀旧 金曲', '英文 流行', '日语 流行', '古风 歌曲', '电子 流行']
+      desc: '抖音热歌 · 电音潮音 · 年轻向推荐',
+      // V1.0.10：对齐汽水音乐默认流，去掉老情歌/怀旧金曲/粤语经典等偏老标签
+      keywords: ['抖音热歌 2026', '汽水音乐热歌', '2026 新歌 热门', '2025 热歌', '抖音热播', '热歌榜', '新说唱', '中文说唱', '说唱 潮流', '电子 舞曲', '电音 流行', 'DJ 慢摇', '降调 慢摇', 'Phonk', 'R&B 新歌', '流行 新歌', 'K-Pop 热歌', '日语 流行', '动漫 电音', '蹦迪 舞曲', '潮流 音乐', '宝藏歌曲', '氛围感 热歌', '高能 卡点']
     },
     familiar: {
       name: '熟悉',
@@ -188,6 +189,7 @@
     }
   };
   const FEED_MODE_KEYS = ['pop', 'familiar', 'fresh', 'game', 'fit', 'jp'];
+  const FEED_VIDEO_KWS = ['抖音热歌 2026', '电音 卡点', '动漫 电音 高燃', '新说唱 2026', 'Kpop 热舞 2026', 'DJ 慢摇 热门', '潮酷 动画', 'Phonk 卡点', '游戏 高燃 混剪', '舞台 热舞', '降调 慢摇', '热歌 混剪 2026'];
 
   // =========================================================================
   // 3. 全局状态
@@ -241,6 +243,7 @@
     hotChartAt: {},
     videoMode: false,
     _commentsCache: {},
+    _importMp4Files: [],
 
     playerOpen: false,
     pdState: null,
@@ -285,8 +288,11 @@
       'pd-search-bar', 'pd-search-input', 'pd-search-clear', 'pd-sort-line', 'pd-sort-label', 'pd-sort-reset',
       'pd-batch-head', 'pd-sel-all', 'pd-sel-all-box', 'pd-sel-all-txt', 'pd-sel-count', 'pd-batch-done',
       'pd-batch-foot', 'modal-pd-sort', 'pd-sort-options', 'modal-batch-addto', 'batch-addto-list',
-      'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go',
-      'settings-check-update', 'settings-version-sub'
+      'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go', 'update-later',
+      'settings-check-update', 'settings-version-sub',
+      // V1.0.10（安卓版）
+      'import-pick-mp4', 'import-mp4-note', 'import-mp4-input', 'import-mp4-list',
+      'comments-match', 'comments-sources', 'comments-more'
     ].forEach((id) => { el[id.replace(/-/g, '_')] = $(id); });
   }
 
@@ -331,7 +337,7 @@
   function persistNow() {
     try {
       const data = {
-        v: 108,
+        v: 110,
         view: state.view,
         feedMode: state.feedMode,
         feedPools: state.feedPools,
@@ -391,6 +397,13 @@
         Object.keys(raw.unplayable).forEach((k) => { const t = Number(raw.unplayable[k]) || 0; if (k && t > cut) state.unplayable[k] = t; });
       }
       if (raw.feedPoolAt && typeof raw.feedPoolAt === 'object') state.feedPoolAt = raw.feedPoolAt;
+      // V1.0.10：默认推荐流改为年轻向（汽水默认流），升级后清掉旧版缓存的默认池，立即重新拉歌
+      if (Number(raw.v) < 110) {
+        state.feedPools.pop = [];
+        state.feedIndex.pop = 0;
+        state.feedPoolAt.pop = 0;
+        state.feedUsedKws.pop = [];
+      }
       if (raw.quality && S.QUALITY_LABELS[raw.quality]) state.quality = raw.quality;
       if (['loop', 'single', 'shuffle'].includes(raw.playMode)) state.playMode = raw.playMode;
       if (Array.isArray(raw.favorites)) state.favorites = raw.favorites.filter(Boolean);
@@ -841,7 +854,7 @@
         });
       }
     } catch (_) {}
-    if (!track.isLocal && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
+    if (hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
     if (opts.manual && track.source) bumpSourcePlay(track.source);
     schedulePersist();
   }
@@ -1099,14 +1112,24 @@
   let lyricLineEls = null;
   let lyricActiveIndex = -1;
 
+  function hasLyricsSource(track) {
+    if (!track) return false;
+    if (!track.isLocal) return true;
+    return Array.isArray(track.candidates) && track.candidates.length > 0;
+  }
   async function loadLyricsFor(track) {
-    if (!track || track.isLocal) return;
+    if (!hasLyricsSource(track)) return;
     if (track.lyricsState === 'loading') return;
     track.lyricsState = 'loading';
     const token = ++lyricsToken;
     if (state.playerOpen && state.currentTrackId === track.id) renderLyricsPanel();
     let res = null;
-    try { res = await S.fetchLyricsForTrack(track); } catch (_) { res = null; }
+    try {
+      const srcTrack = track.isLocal
+        ? { title: track.title, artist: track.artist, candidates: track.candidates, source: track.source || '', duration: track.duration || 0 }
+        : track;
+      res = await S.fetchLyricsForTrack(srcTrack);
+    } catch (_) { res = null; }
     if (token !== lyricsToken) return;
     track.lyrics = (res && res.lines) || [];
     track.lyricsState = (res && res.state) || 'none';
@@ -1134,8 +1157,13 @@
       updateLyricHighlight(true);
       return;
     }
-    // V1.0.9：本地下载曲目没匹配到歌词 → 不再放第二张重复封面（上面已经是封面），只给一行提示
+    // V1.0.10：本地 MP4 若已匹配到在线歌曲，可拉取逐句歌词；没有匹配/没歌词才显示占位
     if (track.isLocal) {
+      if (hasLyricsSource(track) && (track.lyricsState === 'loading' || !track.lyricsState)) {
+        box.innerHTML = '<div class="lyrics-placeholder"><div class="spinner"></div><div>歌词匹配中…</div></div>';
+        if (track.lyricsState !== 'loading') loadLyricsFor(track);
+        return;
+      }
       box.innerHTML = '<div class="lyrics-placeholder"><div>本地音乐 · 暂无歌词</div></div>';
       return;
     }
@@ -1308,7 +1336,7 @@
     el.player.classList.add('open-anim');
     el.player.classList.remove('lyrics-mode');
     const track = getTrack(state.currentTrackId);
-    if (track && !track.isLocal && !track.isVideo && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
+    if (track && !track.isVideo && hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
     renderPlayer();
     schedulePersist();
   }
@@ -1448,7 +1476,7 @@
       : ('正在为「' + MODES[mode].name + '」挑选歌曲…');
     updateFeedLoadingUI();
     try {
-      const kws = pickModeKeywords(mode, mode === 'fresh' ? 4 : 3);
+      const kws = pickModeKeywords(mode, mode === 'fresh' ? 4 : (mode === 'pop' ? 2 : 3));
       modeKeywordsUsedPush(mode, kws);
       let kwsUse = kws.slice();
       if (mode === 'familiar') {
@@ -1457,16 +1485,29 @@
         kwsUse = fk.length ? fk : kws.slice(0, 2);
       }
       const tasks = kwsUse.map((kw) => searchFeedByWeights(kw, 18).catch(() => []));
-      if (mode !== 'familiar') topTasteArtists(2).forEach((a) => tasks.push(searchFeedByWeights(a, 8).catch(() => [])));
+      // 默认页不再混入用户常听的老歌手；只以汽水官方推荐流 + 年轻向热词为主
+      if (mode !== 'familiar' && mode !== 'pop') topTasteArtists(2).forEach((a) => tasks.push(searchFeedByWeights(a, 8).catch(() => [])));
       if (mode === 'pop') {
-        // 汽水官方推荐流（「默认」模式专属）
-        tasks.push(S.fetchQishuiFeed(16).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []));
+        // 汽水官方推荐流（「默认」模式专属，扩大抓取量并优先排在最前面）
+        tasks.push(S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []));
       }
       const freshAvoid = (mode === 'fresh') ? familiarArtistSet() : null;
-      const videoKw = ['抖音热歌', '热门音乐', '流行歌曲', '宝藏歌曲'][Math.floor(Math.random() * 4)];
-      const videoPromise = (mode === 'pop') ? S.searchQishuiVideo(videoKw, 4).catch(() => []) : Promise.resolve([]);
+      let videoPromise = Promise.resolve([]);
+      if (mode === 'pop') {
+        const poolK = FEED_VIDEO_KWS.slice();
+        const picks = [];
+        while (picks.length < 2 && poolK.length) picks.push(poolK.splice(Math.floor(Math.random() * poolK.length), 1)[0]);
+        videoPromise = Promise.all(picks.map((k) => S.searchQishuiVideo(k, 3).catch(() => [])))
+          .then((bs) => interleaveShuffle(bs));
+      }
       const batches = await Promise.all(tasks);
-      const mixed = interleaveShuffle(batches);
+      let mixed;
+      if (mode === 'pop') {
+        const feedRows = batches.pop() || [];
+        mixed = feedRows.concat(interleaveShuffle(batches));
+      } else {
+        mixed = interleaveShuffle(batches);
+      }
       const seen = new Set(opts.refresh ? [] : pool);
       const addedIds = [];
       for (let i = 0; i < mixed.length && addedIds.length < 26; i++) {
@@ -1483,10 +1524,16 @@
         registerRemote(t);
         addedIds.push(t.id);
       }
-      // 掺入汽水视频卡：约每 9 首 1 个，最多 3 个
+      // 掺入汽水视频卡：约每 9 首 1 个，最多 3 个（只取年轻向热剪/电音/舞台视频）
       if (mode === 'pop') {
         const videoCands = await videoPromise;
-        const vids = (videoCands || []).map(videoCandToTrack).filter((t) => t && !state.blocked.includes(t.id));
+        const seenVid = new Set();
+        const vids = (videoCands || []).map(videoCandToTrack).filter((t) => {
+          if (!t || state.blocked.includes(t.id) || seenVid.has(t.id)) return false;
+          if (state.unplayable && state.unplayable[t.id]) return false;
+          seenVid.add(t.id);
+          return true;
+        });
         let vi = 0;
         for (let pos = 3; pos < addedIds.length && vi < 3 && vi < vids.length; pos += 9) {
           const vt = vids[vi++];
@@ -2143,7 +2190,7 @@
     if (local) {
       local.innerHTML = state.localTracks.length
         ? state.localTracks.map((t) => trackRowHTML(t, { addBtn: true })).join('')
-        : '<div class="tr-empty-tip">点右上角「添加本地文件」从手机选歌（仅本次打开有效）</div>';
+        : '<div class="tr-empty-tip">点右上角「添加本地文件」从手机选歌；也可在「导入」里选择 MP4 文件自动匹配歌曲和评论</div>';
     }
     if (el.mine_quality_btn) el.mine_quality_btn.textContent = S.QUALITY_LABELS[state.quality] || 'FLAC 无损';
     renderDownloadPanes();
@@ -2559,29 +2606,295 @@
       '</div>' +
     '</div>';
   }
+  // =========================================================================
+  // V1.0.10：评论区（更多评论、分页加载、多源切换；安卓 MP4 本地曲目按歌名/封面匹配后同步评论）
+  // =========================================================================
+  let commentsSeq = 0;
+  let commentsState = null;
+
+  function fmtCommentsCount(n) {
+    n = Number(n) || 0;
+    if (n >= 100000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+    if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+    return String(n);
+  }
+
+  function commentSourcesFromTrack(track) {
+    const out = [];
+    const seen = {};
+    const cands = Array.isArray(track.candidates) ? track.candidates.slice() : [];
+    if (!cands.length && track.source) {
+      cands.push({ source: track.source, sourceId: track.sourceId, meta: track.meta || {} });
+    }
+    ['qishui', 'netease'].forEach((src) => {
+      const c = cands.find((x) => x && x.source === src && (x.sourceId || (x.meta && (x.meta.trackId || x.meta.urlId))));
+      if (c && !seen[src]) {
+        seen[src] = 1;
+        out.push({ key: src, label: S.SOURCE_LABELS[src] || src, cand: c, res: null, loading: false, loadingMore: false, error: false });
+      }
+    });
+    return out;
+  }
+
+  function manualMatchHTML() {
+    return '<div class="cmt-manual">' +
+      '<div class="cmt-manual-tip">没匹配到正确歌曲？输入「歌名 - 歌手」再匹配一次：</div>' +
+      '<div class="cmt-manual-row">' +
+        '<input id="comments-manual-input" class="text-input" type="text" placeholder="例如：晴天 - 周杰伦" autocomplete="off" />' +
+        '<button type="button" class="cmt-manual-btn" id="comments-manual-btn">匹配</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderCommentsMatch() {
+    const box = el.comments_match;
+    if (!box) return;
+    const st = commentsState;
+    if (!st || !st.isLocal) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    const track = st.track;
+    if (Array.isArray(track.candidates) && track.candidates.length) {
+      box.classList.remove('hidden');
+      const srcNames = [];
+      track.candidates.forEach((c) => {
+        if (c && c.source && srcNames.indexOf(S.SOURCE_LABELS[c.source] || c.source) < 0) srcNames.push(S.SOURCE_LABELS[c.source] || c.source);
+      });
+      box.innerHTML = '<span>已匹配 <b>' + esc(track.title || '') + (track.artist ? ' - ' + esc(track.artist) : '') + '</b>' +
+        (srcNames.length ? '（' + esc(srcNames.join(' / ')) + '）' : '') + '</span>' +
+        '<button type="button" class="cmt-match-edit" id="comments-match-edit">' + (st.manualOpen ? '收起' : '修改匹配') + '</button>';
+    } else {
+      box.classList.remove('hidden');
+      box.innerHTML = '<span>未自动匹配到同名歌曲，可在下方手动输入歌名匹配</span>';
+    }
+  }
+
+  function renderCommentSources() {
+    const box = el.comments_sources;
+    if (!box) return;
+    const st = commentsState;
+    const list = (st && st.sources) || [];
+    if (list.length <= 1) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    box.innerHTML = list.map((s, i) => {
+      const cnt = s.res ? ' · ' + fmtCommentsCount(s.res.total || (s.res.comments ? s.res.comments.length : 0)) : '';
+      return '<button type="button" class="cmt-src-pill' + (i === st.active ? ' active' : '') + '" data-cmt-src="' + i + '">' +
+        esc(s.label) + esc(cnt) + '</button>';
+    }).join('');
+  }
+
+  function renderCommentsMore() {
+    const box = el.comments_more;
+    if (!box) return;
+    const st = commentsState;
+    const active = st && st.sources && st.sources[st.active];
+    if (!active || !active.res || !active.res.more) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = '<button type="button" class="cmt-more-btn" id="comments-more-btn"' + (active.loadingMore ? ' disabled' : '') + '>' +
+      (active.loadingMore ? '正在加载更多评论…' : '加载更多评论') + '</button>';
+  }
+
+  function renderCommentsView() {
+    const st = commentsState;
+    if (!st) return;
+    const active = st.sources && st.sources[st.active];
+    if (el.comments_title) {
+      if (active && active.res) {
+        el.comments_title.textContent = '评论 · ' + (active.res.sourceName || active.label) + '（' + (active.res.total || active.res.comments.length || 0) + '）';
+      } else if (active) {
+        el.comments_title.textContent = '评论 · ' + active.label;
+      } else {
+        el.comments_title.textContent = '评论';
+      }
+    }
+    renderCommentsMatch();
+    renderCommentSources();
+    let html = '';
+    if (st.manualOpen) html += manualMatchHTML();
+    if (!active) {
+      html += st.noMatchReason || '<div class="comments-empty">暂无评论<br>（汽水音乐 / 网易云音乐 的评论区会显示在这里）</div>';
+    } else if (active.loading && !active.res) {
+      html += '<div class="comments-empty"><div class="spinner"></div>正在加载评论…</div>';
+    } else if (active.res && active.res.comments && active.res.comments.length) {
+      if (active.key === 'qishui') {
+        const total = active.res.total || active.res.comments.length;
+        if (total > active.res.comments.length) {
+          html += '<div class="cmt-note">汽水分享页只提供精选 ' + active.res.comments.length + ' 条评论，点上方「网易云音乐」可看更多</div>';
+        }
+      }
+      html += active.res.comments.map(commentHTML).join('');
+    } else if (active.error) {
+      html += '<div class="comments-empty">评论加载失败<br><button type="button" class="cmt-more-btn" id="comments-retry-btn" style="margin-top:10px">重新加载评论</button></div>';
+    } else {
+      html += '<div class="comments-empty">该平台暂无评论<br>（汽水音乐 / 网易云音乐 的评论区会显示在这里）</div>';
+    }
+    if (el.comments_list) el.comments_list.innerHTML = html;
+    renderCommentsMore();
+  }
+
+  async function loadCommentsAllSources(track, token) {
+    const st = commentsState;
+    if (!st) return;
+    const cacheRec = state._commentsCache[track.id];
+    const cacheOK = cacheRec && cacheRec.at && Date.now() - cacheRec.at < 10 * 60 * 1000 && cacheRec.bySource;
+    if (cacheOK) {
+      st.sources.forEach((s) => { if (cacheRec.bySource[s.key]) s.res = cacheRec.bySource[s.key]; });
+    }
+    const need = st.sources.filter((s) => !s.res);
+    if (need.length) {
+      need.forEach((s) => { s.loading = true; });
+      if (!cacheOK) renderCommentsView();
+      await Promise.all(need.map(async (s) => {
+        try {
+          const r = await S.fetchCommentsForCandidate(s.cand, 50, 0);
+          if (r && r.comments) { r.candidate = s.cand; s.res = r; s.error = false; }
+          else { s.res = null; s.error = true; }
+        } catch (_) { s.res = null; s.error = true; }
+        s.loading = false;
+      }));
+      if (!commentsState || commentsState.token !== token) return;
+      const bySource = {};
+      st.sources.forEach((s) => { if (s.res) bySource[s.key] = s.res; });
+      if (Object.keys(bySource).length) state._commentsCache[track.id] = { at: Date.now(), bySource: bySource };
+    }
+    if (!commentsState || commentsState.token !== token) return;
+    // 默认切到评论数最多的源，保证看到尽可能完整的评论区；用户手动切换后不再自动改
+    if (st.autoPick !== false) {
+      let bestIdx = 0, bestN = -1;
+      st.sources.forEach((s, i) => {
+        const n = s.res && s.res.comments ? (s.res.total || s.res.comments.length) : 0;
+        if (n > bestN) { bestN = n; bestIdx = i; }
+      });
+      st.active = bestIdx;
+    }
+    st.autoPick = false;
+    renderCommentsView();
+    if (el.comments_list) el.comments_list.scrollTop = 0;
+  }
+
+  async function loadMoreComments() {
+    const st = commentsState;
+    if (!st) return;
+    const s = st.sources && st.sources[st.active];
+    if (!s || !s.cand || !s.res || !s.res.more || s.loadingMore) return;
+    s.loadingMore = true;
+    renderCommentsMore();
+    const token = st.token;
+    const box = el.comments_list;
+    const prevScroll = box ? box.scrollTop : 0;
+    let r = null;
+    try { r = await S.fetchCommentsForCandidate(s.cand, 50, s.res.nextOffset || 0); } catch (_) { r = null; }
+    if (!commentsState || commentsState.token !== token) return;
+    if (r && r.comments && r.comments.length) {
+      const keyOf = (c) => (c.user || '') + '|' + (c.time || 0) + '|' + (c.content || '');
+      const have = new Set((s.res.comments || []).map(keyOf));
+      const add = r.comments.filter((c) => !have.has(keyOf(c)));
+      s.res.comments = (s.res.comments || []).concat(add);
+      s.res.nextOffset = r.nextOffset || ((s.res.nextOffset || 0) + r.comments.length);
+      s.res.more = !!r.more;
+      if (r.total) s.res.total = r.total;
+      const bySource = {};
+      st.sources.forEach((x) => { if (x.res) bySource[x.key] = x.res; });
+      state._commentsCache[st.trackId] = { at: Date.now(), bySource: bySource };
+    } else {
+      s.res.more = false;
+      toast('没有更多评论了');
+    }
+    s.loadingMore = false;
+    if (commentsState && commentsState.token === token) {
+      renderCommentsView();
+      if (box) box.scrollTop = prevScroll;
+    }
+  }
+
+  async function rematchLocalComments(query) {
+    const st = commentsState;
+    if (!st || !st.track || !st.track.isLocal) return;
+    const q = String(query || '').trim();
+    if (!q) { toast('请输入「歌名 - 歌手」'); return; }
+    const track = st.track;
+    const token = st.token;
+    if (el.comments_list) el.comments_list.innerHTML = '<div class="comments-empty"><div class="spinner"></div>正在按「' + esc(q) + '」匹配歌曲…</div>';
+    let m = null;
+    try { m = await ensureLocalTrackMatched(track, q); } catch (_) { m = null; }
+    if (!commentsState || commentsState.token !== token) return;
+    if (!m) {
+      st.manualOpen = true;
+      st.noMatchReason = '<div class="cmt-note">没找到「' + esc(q) + '」的同名歌曲<br>换个写法再试试，例如加上歌手名</div>';
+      renderCommentsView();
+      return;
+    }
+    st.manualOpen = false;
+    st.autoPick = true;
+    delete state._commentsCache[track.id];
+    st.sources = commentSourcesFromTrack(track);
+    st.noMatchReason = '';
+    if (!st.sources.length) {
+      st.noMatchReason = '<div class="cmt-note"><b>' + esc(track.title) + ' - ' + esc(track.artist) + '</b><br>已匹配到该歌曲，但当前音源暂不支持评论同步</div>';
+      renderCommentsView();
+      return;
+    }
+    renderCommentsView();
+    await loadCommentsAllSources(track, token);
+  }
+
   async function openCommentsSheet() {
     const track = getTrack(state.currentTrackId);
     if (!track) return;
-    if (el.comments_title) el.comments_title.textContent = '评论';
-    if (el.comments_list) el.comments_list.innerHTML = '<div class="comments-empty"><div class="spinner"></div>正在加载评论…</div>';
+    const token = ++commentsSeq;
+    commentsState = {
+      token: token, trackId: track.id, track: track, isLocal: !!track.isLocal,
+      sources: [], active: 0, autoPick: true, manualOpen: false, noMatchReason: ''
+    };
     openModal('modal-comments');
-    let res = null;
-    const cache = state._commentsCache[track.id];
-    if (cache && Date.now() - cache.at < 10 * 60 * 1000) {
-      res = cache.res;
-    } else {
-      try { res = await S.fetchCommentsForTrack(track, 30); } catch (_) { res = null; }
-      state._commentsCache[track.id] = { at: Date.now(), res: res };
+    if (el.comments_match) { el.comments_match.classList.add('hidden'); el.comments_match.innerHTML = ''; }
+    if (el.comments_sources) { el.comments_sources.classList.add('hidden'); el.comments_sources.innerHTML = ''; }
+    if (el.comments_more) { el.comments_more.classList.add('hidden'); el.comments_more.innerHTML = ''; }
+    if (el.comments_title) el.comments_title.textContent = '评论';
+    if (el.comments_list) {
+      el.comments_list.innerHTML = '<div class="comments-empty"><div class="spinner"></div>' +
+        (track.isLocal ? '正在根据文件名 / 封面匹配歌曲并加载评论…' : '正在加载评论…') + '</div>';
     }
-    if (state.currentTrackId !== track.id) return;   // 加载期间切了歌
-    if (!res || !res.comments || !res.comments.length) {
-      if (el.comments_title) el.comments_title.textContent = '评论';
-      if (el.comments_list) el.comments_list.innerHTML = '<div class="comments-empty">暂无评论<br>（汽水音乐 / 网易云音乐 的评论区会显示在这里）</div>';
+    if (track.isLocal) {
+      try { await ensureLocalTrackMatched(track); } catch (_) {}
+      if (!commentsState || commentsState.token !== token || state.currentTrackId !== track.id) return;
+      if (!Array.isArray(track.candidates) || !track.candidates.length) {
+        commentsState.manualOpen = true;
+        commentsState.noMatchReason = '<div class="cmt-note">没有自动匹配到同名歌曲<br>输入「歌名 - 歌手」手动匹配后即可同步评论区</div>';
+        renderCommentsView();
+        return;
+      }
+      commentsState.sources = commentSourcesFromTrack(track);
+      if (!commentsState.sources.length) {
+        commentsState.manualOpen = true;
+        commentsState.noMatchReason = '<div class="cmt-note"><b>' + esc(track.title) + ' - ' + esc(track.artist) + '</b><br>已匹配到该歌曲，但当前音源暂不支持评论同步</div>';
+        renderCommentsView();
+        return;
+      }
+      renderCommentsView();
+      await loadCommentsAllSources(track, token);
       return;
     }
-    if (el.comments_title) el.comments_title.textContent = '评论 · ' + (res.sourceName || '原平台') + '（' + (res.total || res.comments.length) + '）';
-    if (el.comments_list) el.comments_list.innerHTML = res.comments.map(commentHTML).join('');
-    if (el.comments_list) el.comments_list.scrollTop = 0;
+    commentsState.sources = commentSourcesFromTrack(track);
+    if (!commentsState.sources.length) {
+      // 兜底：按老逻辑再试一次（可能有 track.source=qishui/netease）
+      let res = null;
+      try { res = await S.fetchCommentsForTrack(track, 50, 0); } catch (_) { res = null; }
+      if (!commentsState || commentsState.token !== token) return;
+      if (!res || !res.comments || !res.comments.length) {
+        commentsState.noMatchReason = '<div class="comments-empty">暂无评论<br>（汽水音乐 / 网易云音乐 的评论区会显示在这里）</div>';
+        renderCommentsView();
+        return;
+      }
+      commentsState.sources = [{ key: res.source || 'qishui', label: res.sourceName || '原平台', cand: res.candidate || null, res: res, loading: false, loadingMore: false, error: false }];
+      commentsState.autoPick = false;
+      renderCommentsView();
+      return;
+    }
+    renderCommentsView();
+    await loadCommentsAllSources(track, token);
   }
 
   // —— 分享 ——
@@ -2782,11 +3095,29 @@
     return 0;
   }
   async function fetchLatestRelease() {
+    const P = window.SuiTingPlatform || {};
+    // 网页版只看 web 版本线（latest.json 里的 web_tag_name），不把仅安卓的新版本推给网页版
+    if (P.isWeb) {
+      try {
+        const fj = await httpJSON(UPDATE_FEED_URL, { cache: 'no-store' }, 10000);
+        if (fj && fj.tag_name) {
+          if (fj.web_tag_name) {
+            return Object.assign({}, fj, {
+              tag_name: fj.web_tag_name,
+              html_url: fj.web_html_url || ('https://github.com/' + UPDATE_REPO + '/releases/tag/' + encodeURIComponent(fj.web_tag_name)),
+              assets: []
+            });
+          }
+          return fj;
+        }
+      } catch (_) {}
+      return null;
+    }
     try {
       const j = await httpJSON(UPDATE_API_URL, { headers: { 'Accept': 'application/vnd.github+json' } }, 12000);
       if (j && j.tag_name) return j;
     } catch (_) {}
-    // 兜底 1：项目 Pages 上的 latest.json（不依赖 API 限额，浏览器直接可读）
+    // 兜底 1：项目 Pages 上的 latest.json（不依赖 API 限额，浏览器直接可读；安卓版本号在这里）
     try {
       const fj = await httpJSON(UPDATE_FEED_URL, { cache: 'no-store' }, 10000);
       if (fj && fj.tag_name) return fj;
@@ -2811,11 +3142,13 @@
     if (el.update_title) el.update_title.textContent = '发现新版本 V' + tag;
     if (el.update_ver) el.update_ver.textContent = '当前版本 V' + curVer + ' → 最新版本 V' + tag;
     if (el.update_notes) el.update_notes.textContent = notes;
+    if (el.update_go) el.update_go.textContent = '现在更新';
+    if (el.update_later) el.update_later.textContent = '下次更新';
     if (el.update_status) {
       const P = window.SuiTingPlatform || {};
-      let tip = '点「立即更新」会在浏览器打开发布页，下载新版本安装包后覆盖安装即可，数据不丢。';
-      if (P.isWeb) tip = '网页版：点「立即更新」会重新载入最新版页面。';
-      else if (P.isIOS) tip = 'iOS 版：点「立即更新」会打开最新版本页面，按页面提示安装更新。';
+      let tip = '点「现在更新」会直接下载新版本安装包，下载完成后自动弹出安装；点「下次更新」先关闭，下次打开软件会再提醒。';
+      if (P.isWeb) tip = '网页版：点「现在更新」会重新载入最新版页面；点「下次更新」关闭。';
+      else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
       el.update_status.className = 'update-status';
       el.update_status.textContent = tip;
     }
@@ -2856,13 +3189,25 @@
     }
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
     const htmlUrl = rel.html_url || UPDATE_PAGE_URL;
+    const tag = String(rel.tag_name || '').replace(/^v/i, '') || '';
     if (P.isWeb) { try { location.reload(); } catch (_) {} return; }
-    if (window.AndroidNative && window.AndroidNative.openExternal) {
+    if (window.AndroidNative) {
       const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
       const target = (apk && (apk.browser_download_url || apk.url)) || htmlUrl;
-      try { window.AndroidNative.openExternal(String(target)); } catch (_) {}
-      toast('已打开下载页面，下载完成后点安装即可升级');
-      return;
+      const apkName = (apk && apk.name) || ('SuiTing-Music-V' + tag + '.apk');
+      // V1.0.10：原生下载 APK，下载完成后自动拉起系统安装器
+      if (window.AndroidNative.downloadApk && /\.apk(\?|$)/i.test(String(target))) {
+        try {
+          window.AndroidNative.downloadApk(String(target), String(apkName));
+          toast('已开始下载新版本，下载完成后会自动弹出安装');
+          return;
+        } catch (_) {}
+      }
+      if (window.AndroidNative.openExternal) {
+        try { window.AndroidNative.openExternal(String(target)); } catch (_) {}
+        toast('已打开下载页面，下载完成后点安装即可升级');
+        return;
+      }
     }
     if (P.isIOS) {
       // iOS 版：在系统浏览器 / 应用内 Safari 打开最新版本发布页（Capacitor Browser 插件优先，PWA 用新标签页）
@@ -3561,9 +3906,204 @@
     const isNew = el.import_target.value === '__new__';
     el.import_new_name_row.classList.toggle('hidden', !isNew);
   }
+  // =========================================================================
+  // V1.0.10（安卓独占）：MP4 导入 → 按文件名 / 内嵌标签 / 封面匹配同名歌曲 → 同步评论区
+  // =========================================================================
+  function localMediaStore() {
+    return (window.SuiTingPlatform && window.SuiTingPlatform.localMedia) || null;
+  }
+  function localMediaLib() {
+    return window.SuitingLocalMedia || null;
+  }
+  function rebuildLocalMp4Track(rec) {
+    return {
+      id: rec.id, title: rec.title || '未知歌曲', artist: rec.artist || '本地视频', subtitle: '本地 MP4',
+      coverUrl: rec.cover || '', duration: rec.duration || 0,
+      isLocal: true, isMp4: true, audioUrl: rec.blobUrl || '',
+      fileName: rec.fileName || '', fileSize: rec.size || 0, tags: rec.tags || {},
+      candidates: Array.isArray(rec.candidates) ? rec.candidates : [],
+      matchQuery: rec.matchQuery || '', lyrics: [], lyricsState: ''
+    };
+  }
+  async function hydrateLocalMedia() {
+    const store = localMediaStore();
+    if (!store) return;
+    let recs = [];
+    try { recs = await store.list(); } catch (_) { recs = []; }
+    if (!Array.isArray(recs) || !recs.length) return;
+    let added = 0;
+    recs.forEach((rec) => {
+      if (!rec || !rec.id || !rec.blobUrl) return;
+      if (state.localTracks.some((t) => t.id === rec.id)) return;
+      state.localTracks.push(rebuildLocalMp4Track(rec));
+      added++;
+    });
+    if (added) {
+      if (state.view === 'mine') renderMine();
+      if (state.videoMode) updateMiniVisibility();
+      schedulePersist();
+    }
+  }
+  async function saveLocalTrackToStore(track, blob) {
+    const store = localMediaStore();
+    if (!store) return false;
+    try {
+      await store.save({
+        id: track.id, blob: blob, title: track.title, artist: track.artist,
+        album: track.album || '', cover: track.coverUrl || '', duration: track.duration || 0,
+        fileName: track.fileName || '', tags: track.tags || {}, at: Date.now(),
+        candidates: track.candidates || [], matchQuery: track.matchQuery || ''
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+  async function updateLocalTrackStoreMeta(track) {
+    const store = localMediaStore();
+    if (!store || !track || !track.isMp4) return;
+    try {
+      await store.updateMeta(track.id, {
+        title: track.title, artist: track.artist, cover: track.coverUrl || '',
+        duration: track.duration || 0, candidates: track.candidates || [],
+        matchQuery: track.matchQuery || '', tags: track.tags || {}
+      });
+    } catch (_) {}
+  }
+  function applyLocalMatch(track, match, query) {
+    if (!track || !match) return;
+    if (match.title) track.title = match.title;
+    if (match.artist) track.artist = match.artist;
+    if (!track.coverUrl && match.coverUrl) track.coverUrl = match.coverUrl;
+    track.candidates = Array.isArray(match.candidates) ? match.candidates.map((c) => Object.assign({}, c)) : [];
+    track.matchQuery = query || match.query || '';
+    if (!track.duration && match.duration) track.duration = match.duration;
+    track.lyrics = [];
+    track.lyricsState = '';
+    delete state._commentsCache[track.id];
+    if (state.currentTrackId === track.id) {
+      updateNowPlayingUI(track);
+      if (state.playerOpen) renderPlayer();
+    }
+    if (state.view === 'mine') renderMine();
+  }
+  async function ensureLocalTrackMatched(track, forceQuery) {
+    const LM = localMediaLib();
+    if (!LM || !track || !track.isLocal) return null;
+    let query = typeof forceQuery === 'string' ? forceQuery.trim() : '';
+    if (query) {
+      let m = null;
+      try { m = await LM.matchLocalMediaByQuery(query); } catch (_) { m = null; }
+      if (!m) return null;
+      applyLocalMatch(track, m, query);
+      await updateLocalTrackStoreMeta(track);
+      return m;
+    }
+    if (Array.isArray(track.candidates) && track.candidates.length) {
+      return { title: track.title, artist: track.artist, candidates: track.candidates, query: track.matchQuery || '' };
+    }
+    let m = null;
+    try {
+      m = await LM.matchLocalMedia({
+        fileName: track.fileName || '', title: track.title || '', artist: track.artist || '',
+        duration: track.duration || 0, tags: track.tags || {}
+      });
+    } catch (_) { m = null; }
+    if (!m) return null;
+    applyLocalMatch(track, m, m.query || '');
+    await updateLocalTrackStoreMeta(track);
+    return m;
+  }
+  function updateImportMp4List() {
+    if (!el.import_mp4_list) return;
+    const files = state._importMp4Files || [];
+    if (!files.length) {
+      el.import_mp4_list.classList.add('hidden');
+      el.import_mp4_list.innerHTML = '';
+      if (el.import_mp4_note) el.import_mp4_note.textContent = '可导入手机里的音乐视频/MP4，按文件名或内嵌封面信息自动匹配歌曲并同步评论';
+      return;
+    }
+    el.import_mp4_list.classList.remove('hidden');
+    el.import_mp4_list.innerHTML = files.map((f, i) =>
+      '<div class="import-mp4-item"><span class="imp-file-name">' + esc(f.name || 'MP4') + '</span>' +
+      '<span class="imp-file-size">' + esc(fmtSize(f.size || 0)) + '</span>' +
+      '<button type="button" class="imp-file-del" data-imp-mp4-del="' + i + '" aria-label="移除">✕</button></div>'
+    ).join('');
+    if (el.import_mp4_note) el.import_mp4_note.textContent = '已选择 ' + files.length + ' 个 MP4 文件，点「开始导入」自动匹配歌曲并同步评论';
+  }
+  async function importMp4Files(files, targetIsFav, targetPl, setStatus) {
+    const LM = localMediaLib();
+    const out = { added: 0, matched: 0, unmatched: 0, failed: 0, saved: 0 };
+    if (!LM) return out;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const name = (file && file.name) || '本地视频.mp4';
+      const isMp4 = /\.(mp4|m4v)$/i.test(name) || /^video\/mp4/i.test((file && file.type) || '');
+      if (!isMp4) { out.failed++; continue; }
+      if (setStatus) setStatus('正在读取 MP4（' + (i + 1) + '/' + files.length + '）：' + name + '…');
+      let info = { tags: {}, coverDataUrl: '', duration: 0, title: '', artist: '' };
+      try { info = await LM.extractMediaInfo(file); } catch (_) {}
+      if (setStatus) setStatus('正在匹配歌曲（' + (i + 1) + '/' + files.length + '）：' + name + '…');
+      let match = null;
+      try {
+        match = await LM.matchLocalMedia({
+          fileName: name, title: info.title || '', artist: info.artist || '',
+          duration: info.duration || 0, tags: info.tags || {}
+        });
+      } catch (_) { match = null; }
+      let blobUrl = '';
+      try { blobUrl = URL.createObjectURL(file); } catch (_) {}
+      if (!blobUrl) { out.failed++; continue; }
+      let parsed = [];
+      try { parsed = (LM.parseFileName(name) || {}).variants || []; } catch (_) {}
+      const fallbackTitle = info.title || (parsed[0] && parsed[0].title) || name.replace(/\.[^.]+$/, '') || '未知歌曲';
+      const fallbackArtist = info.artist || (parsed[0] && parsed[0].artist) || '本地视频';
+      const id = 'mp4:' + Date.now().toString(36) + ':' + i + ':' + Math.floor(Math.random() * 1e5).toString(36);
+      const track = {
+        id: id,
+        title: (match && match.title) || fallbackTitle,
+        artist: (match && match.artist) || fallbackArtist,
+        subtitle: '本地 MP4',
+        coverUrl: info.coverDataUrl || (match && match.coverUrl) || '',
+        duration: Math.round(Number(info.duration) || (match && match.duration) || 0),
+        isLocal: true, isMp4: true, audioUrl: blobUrl,
+        fileName: name, fileSize: (file && file.size) || 0, tags: info.tags || {},
+        candidates: (match && Array.isArray(match.candidates)) ? match.candidates.map((c) => Object.assign({}, c)) : [],
+        matchQuery: match ? (match.query || '') : '',
+        lyrics: [], lyricsState: ''
+      };
+      state.localTracks.push(track);
+      if (targetIsFav) {
+        if (!state.favorites.includes(track.id)) {
+          state.favorites.unshift(track.id);
+          state.favAt[track.id] = Date.now();
+          out.added++;
+        }
+      } else if (targetPl) {
+        if (addToPlaylist(targetPl.id, track.id)) out.added++;
+      } else {
+        out.added++;
+      }
+      if (match) out.matched++; else out.unmatched++;
+      const saved = await saveLocalTrackToStore(track, file);
+      if (saved) out.saved++;
+      if (setStatus) {
+        const srcNames = [];
+        (track.candidates || []).forEach((c) => { const nm = S.SOURCE_LABELS[c.source] || c.source; if (srcNames.indexOf(nm) < 0) srcNames.push(nm); });
+        setStatus('已处理 ' + (i + 1) + '/' + files.length + '：' + track.title + ' - ' + track.artist +
+          (match ? ('（已匹配 ' + srcNames.join('/') + ' 评论）') : '（未自动匹配，可在评论区手动匹配）'));
+      }
+    }
+    return out;
+  }
+
   async function runImport() {
     const raw = (el.import_input.value || '').trim();
-    if (!raw) { el.import_status.textContent = '请先粘贴链接或歌名列表'; return; }
+    const mp4Files = (state._importMp4Files || []).slice();
+    const P = window.SuiTingPlatform || {};
+    const mp4Allowed = !!window.AndroidNative && !P.isWeb;
+    if (!raw && (!mp4Files.length || !mp4Allowed)) {
+      el.import_status.textContent = '请先粘贴链接或歌名列表' + (mp4Allowed ? '，或选择 MP4 文件' : '');
+      return;
+    }
     const targetVal = el.import_target.value;
     let targetPl = null, targetIsFav = false;
     if (targetVal === '__new__') {
@@ -3580,28 +4120,50 @@
       targetPl = state.playlists.find((p) => p.id === targetVal) || null;
     }
     el.import_confirm.disabled = true;
-    el.import_status.textContent = '正在解析…';
     try {
-      const tracks = await parseImportInput(raw, (msg) => { el.import_status.textContent = msg; });
-      if (!tracks.length) throw new Error('没有解析到有效曲目');
-      let added = 0;
-      tracks.forEach((t) => {
-        registerRemote(t);
-        if (targetIsFav) {
-          if (!state.favorites.includes(t.id)) { state.favorites.unshift(t.id); added++; }
-        } else if (targetPl) {
-          if (addToPlaylist(targetPl.id, t.id)) added++;
+      let addedTotal = 0;
+      let mp4Summary = '';
+      if (mp4Files.length && mp4Allowed) {
+        el.import_status.textContent = '正在读取 MP4 文件…';
+        const st = await importMp4Files(mp4Files, targetIsFav, targetPl, (msg) => { el.import_status.textContent = msg; });
+        addedTotal += st.added;
+        if (st.added) {
+          mp4Summary = 'MP4 ' + st.added + ' 个（' + (st.matched ? '已匹配歌曲 ' + st.matched + ' 个' : '未匹配到歌曲') +
+            (st.unmatched ? '，未匹配 ' + st.unmatched + ' 个' : '') + '）';
+          if (st.saved < st.added) mp4Summary += '；部分文件无法离线保存，本次打开可用';
         }
-      });
+        state._importMp4Files = [];
+        updateImportMp4List();
+      }
+      if (raw) {
+        el.import_status.textContent = '正在解析…';
+        const tracks = await parseImportInput(raw, (msg) => { el.import_status.textContent = msg; });
+        if (!tracks.length && !addedTotal) throw new Error('没有解析到有效曲目');
+        let added = 0;
+        tracks.forEach((t) => {
+          registerRemote(t);
+          if (targetIsFav) {
+            if (!state.favorites.includes(t.id)) {
+              state.favorites.unshift(t.id);
+              state.favAt[t.id] = Date.now();
+              added++;
+            }
+          } else if (targetPl) {
+            if (addToPlaylist(targetPl.id, t.id)) added++;
+          }
+        });
+        addedTotal += added;
+      }
+      if (!addedTotal) throw new Error('没有导入到新曲目');
       const where = targetIsFav ? '我的喜欢' : (targetPl ? targetPl.name : '歌单');
-      el.import_status.textContent = '成功导入 ' + added + ' 首到「' + where + '」';
-      toast('已导入 ' + added + ' 首到「' + where + '」');
+      el.import_status.textContent = '成功导入 ' + addedTotal + ' 首到「' + where + '」' + (mp4Summary ? '：' + mp4Summary : '');
+      toast('已导入 ' + addedTotal + ' 首到「' + where + '」');
       renderMine();
       refreshLikeUI(state.currentTrackId);
       schedulePersist();
       setTimeout(() => {
         if (!el.modal_import.classList.contains('hidden')) closeModal('modal-import');
-      }, 1100);
+      }, 1600);
     } catch (err) {
       el.import_status.textContent = (err && err.message) ? err.message : '导入失败，请检查链接或网络';
     } finally {
@@ -3937,8 +4499,40 @@
       el.import_input.value = '';
       el.import_new_name.value = '';
       el.import_status.textContent = '';
+      const allowMp4 = !!window.AndroidNative && !(window.SuiTingPlatform && window.SuiTingPlatform.isWeb);
+      const mp4Row = el.import_pick_mp4 && el.import_pick_mp4.parentElement;
+      if (mp4Row) mp4Row.classList.toggle('hidden', !allowMp4);
+      if (!allowMp4) {
+        state._importMp4Files = [];
+        if (el.import_mp4_input) el.import_mp4_input.value = '';
+        if (el.import_mp4_list) { el.import_mp4_list.classList.add('hidden'); el.import_mp4_list.innerHTML = ''; }
+      } else {
+        updateImportMp4List();
+      }
       fillImportTargetOptions();
       openModal('modal-import');
+    });
+    if (el.import_pick_mp4) el.import_pick_mp4.addEventListener('click', () => { try { el.import_mp4_input.click(); } catch (_) {} });
+    if (el.import_mp4_input) el.import_mp4_input.addEventListener('change', (e) => {
+      const fs = Array.prototype.slice.call(e.target.files || []);
+      const cur = state._importMp4Files || (state._importMp4Files = []);
+      fs.forEach((f) => {
+        if (!f) return;
+        if (cur.some((x) => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified)) return;
+        if (cur.length < 20) cur.push(f);
+      });
+      e.target.value = '';
+      updateImportMp4List();
+      if (fs.length && el.import_status) el.import_status.textContent = '已选择 ' + cur.length + ' 个 MP4 文件，点「开始导入」';
+      if (cur.length >= 20) toast('一次最多导入 20 个 MP4');
+    });
+    if (el.modal_import) el.modal_import.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-imp-mp4-del]');
+      if (!del) return;
+      const idx = Number(del.dataset.impMp4Del);
+      if (!isFinite(idx) || idx < 0) return;
+      (state._importMp4Files || []).splice(idx, 1);
+      updateImportMp4List();
     });
     el.clear_history_btn.addEventListener('click', () => {
       state.history = [];
@@ -3977,6 +4571,48 @@
     // ---- 播放页：播放键左侧「☰ 更多」/ 右侧「评论」
     if (el.player_more) el.player_more.addEventListener('click', openMoreSheet);
     if (el.player_comments) el.player_comments.addEventListener('click', openCommentsSheet);
+    if (el.modal_comments) el.modal_comments.addEventListener('click', (e) => {
+      const pill = e.target.closest('.cmt-src-pill');
+      if (pill && commentsState) {
+        const idx = Number(pill.dataset.cmtSrc);
+        if (isFinite(idx) && idx >= 0 && idx < commentsState.sources.length) {
+          commentsState.active = idx;
+          commentsState.autoPick = false;
+          renderCommentsView();
+          if (el.comments_list) el.comments_list.scrollTop = 0;
+        }
+        return;
+      }
+      if (e.target.closest('#comments-more-btn')) { loadMoreComments(); return; }
+      if (e.target.closest('#comments-manual-btn')) {
+        const inp = document.getElementById('comments-manual-input');
+        rematchLocalComments(inp ? inp.value : '');
+        return;
+      }
+      if (e.target.closest('#comments-match-edit')) {
+        if (!commentsState) return;
+        commentsState.manualOpen = !commentsState.manualOpen;
+        renderCommentsView();
+        if (commentsState.manualOpen) {
+          const inp = document.getElementById('comments-manual-input');
+          if (inp) { try { inp.focus(); } catch (_) {} }
+        }
+        return;
+      }
+      if (e.target.closest('#comments-retry-btn')) {
+        if (!commentsState) return;
+        (commentsState.sources || []).forEach((src) => { src.error = false; src.res = null; });
+        delete state._commentsCache[commentsState.trackId];
+        renderCommentsView();
+        loadCommentsAllSources(commentsState.track, commentsState.token);
+      }
+    });
+    if (el.modal_comments) el.modal_comments.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target && e.target.id === 'comments-manual-input') {
+        e.preventDefault();
+        rematchLocalComments(e.target.value);
+      }
+    });
     // ---- 更多面板（加歌单 / 设为铃声 / 播放模式 / 倍速 / 本地下载 / 分享 / 音质）
     if (el.more_addto) el.more_addto.addEventListener('click', () => { closeModal('modal-more'); if (state.currentTrackId) openAddToModal(state.currentTrackId); });
     if (el.more_ringtone) el.more_ringtone.addEventListener('click', nativeSetRingtone);
@@ -4382,6 +5018,7 @@
     restoreCurrentUI();
     renderMine();
     refreshSearchInputUI();
+    hydrateLocalMedia();   // V1.0.10：回填已导入的本地 MP4（IndexedDB）
 
     if (state.view === 'feed') {
       renderFeed();
@@ -4399,6 +5036,23 @@
     updateTransportUI();
     updateFeedLoadingUI();
     startUiLoop();
+
+    // V1.0.10：打开软件自动检查新版本；发现新版本立即弹窗（左「现在更新」/ 右「下次更新」）
+    (function scheduleLaunchUpdateCheck() {
+      const P = window.SuiTingPlatform || {};
+      const nativeApp = !!window.AndroidNative || !!P.isIOS;
+      if (!nativeApp) return;
+      let tries = 0;
+      const run = () => {
+        if (_updateChecking) return;
+        if ((anyModalOpen() || state.playerOpen) && tries++ < 3) {
+          setTimeout(run, 2200);
+          return;
+        }
+        try { checkForUpdate(false); } catch (_) {}
+      };
+      setTimeout(run, 1250);
+    })();
 
     // V1.0.8：打开 App 后识别剪贴板里复制的分享链接 → 直接进歌并播放
     setTimeout(() => { try { tryOpenClipboardShareLink(); } catch (_) {} }, 1600);

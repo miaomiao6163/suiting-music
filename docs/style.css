@@ -1186,3 +1186,56 @@ html.st-web, body.st-web { overflow-x: hidden; }
 #playlist-detail.batch-on .pd-sort-line { display: none !important; }
 #playlist-detail.batch-on .pd-batch-head { display: flex !important; }
 #playlist-detail.batch-on .pd-batch-foot { display: flex !important; }
+
+/* ==========================================================================
+   V1.0.10（安卓版）：导入 MP4 + 评论同步 / 多评论展示
+   ========================================================================== */
+#modal-import .modal-card { max-height: 88vh; overflow-y: auto; }
+.import-mp4-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.imp-mp4-btn {
+  flex: 0 0 auto; height: 38px; padding: 0 14px; border-radius: 12px;
+  background: rgba(255, 45, 111, .18); border: 1px solid rgba(255, 45, 111, .42);
+  color: #ffb3c8; font-size: 13px; font-weight: 700;
+}
+.imp-mp4-btn:active { background: rgba(255, 45, 111, .28); }
+.imp-mp4-note { font-size: 11px; color: var(--faint); line-height: 1.45; }
+.import-mp4-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; max-height: 108px; overflow-y: auto; }
+.import-mp4-item {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 11px;
+  background: rgba(255, 255, 255, .055); font-size: 12px; color: #e9e9f2;
+}
+.import-mp4-item .imp-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-mp4-item .imp-file-size { flex: 0 0 auto; font-size: 11px; color: var(--faint); }
+.import-mp4-item .imp-file-del { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, .08); color: #bbb; font-size: 13px; line-height: 24px; text-align: center; }
+.comments-match {
+  margin: 0 4px 8px; padding: 8px 10px; border-radius: 11px; background: rgba(255, 255, 255, .055);
+  font-size: 11px; color: var(--muted); line-height: 1.5; display: flex; align-items: center; gap: 8px;
+}
+.comments-match b { color: #fff; font-weight: 600; }
+.comments-match .cmt-match-edit { margin-left: auto; flex: 0 0 auto; color: #ff8aa8; font-size: 11px; font-weight: 600; padding: 4px 6px; }
+.comments-sources { display: flex; gap: 8px; padding: 0 4px 8px; overflow-x: auto; }
+.comments-sources:empty { display: none !important; }
+.cmt-src-pill {
+  flex: 0 0 auto; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: rgba(255, 255, 255, .07); color: var(--muted); border: 1px solid transparent;
+}
+.cmt-src-pill.active { background: rgba(255, 45, 111, .2); color: #ffc2d3; border-color: rgba(255, 45, 111, .48); }
+.comments-more { padding: 8px 4px 2px; text-align: center; }
+.cmt-more-btn {
+  width: 100%; height: 40px; border-radius: 13px; background: rgba(255, 255, 255, .075);
+  color: #f2f2f7; font-size: 13px; font-weight: 600;
+}
+.cmt-more-btn:active { background: rgba(255, 255, 255, .13); }
+.cmt-more-btn[disabled] { opacity: .55; }
+.cmt-manual { padding: 8px 2px 4px; }
+.cmt-manual-tip { font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 8px; }
+.cmt-manual-row { display: flex; gap: 8px; }
+.cmt-manual-row .text-input { flex: 1; height: 40px; font-size: 13px; padding: 0 12px; }
+.cmt-manual-btn { flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 12px; background: linear-gradient(135deg, #ff3b6b, #ff6a3d); color: #fff; font-size: 13px; font-weight: 700; }
+.cmt-note { padding: 10px 6px 4px; font-size: 12px; color: var(--faint); line-height: 1.65; text-align: center; }
+.cmt-note b { color: #fff; font-weight: 600; }
+body.st-web .import-mp4-row, body.st-web .import-mp4-list { display: none !important; }
+.update-btns { justify-content: stretch !important; }
+.update-btns .primary-btn, .update-btns .ghost-btn { flex: 1 1 0; }
+.update-btns .primary-btn { order: 1; }
+.update-btns .ghost-btn { order: 2; }
