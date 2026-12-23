@@ -1,8 +1,8 @@
-/* 随听音乐 V1.2.0 · Service Worker：极简壳秒开缓存 + 背景图按需缓存 + 页面网络优先 220ms 兜底回缓存 */
-const CACHE = 'suiting-shell-v140-1';
+/* 随听音乐 V1.3.0 · Service Worker：极简壳秒开缓存 + 背景图按需缓存 + 页面网络优先 220ms 兜底回缓存 */
+const CACHE = 'suiting-shell-v141-1';
 const SHELL = [
-  './', './index.html', './style.css?v=140', './lyric-stage.css?v=140', './platform.js?v=140',
-  './sources.js?v=140', './localmedia.js?v=140', './lyric-stage.js?v=140', './app.js?v=140',
+  './', './index.html', './style.css?v=141', './lyric-stage.css?v=141', './platform.js?v=141',
+  './sources.js?v=141', './localmedia.js?v=141', './lyric-stage.js?v=141', './app.js?v=141',
   './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'
 ];
 

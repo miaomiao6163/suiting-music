@@ -1,31 +1,31 @@
 {
-  "tag_name": "v1.2.0",
-  "web_tag_name": "v1.2.0",
-  "name": "V1.2.0 · 随听音乐",
+  "tag_name": "v1.3.0",
+  "web_tag_name": "v1.3.0",
+  "name": "V1.3.0 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "V1.2.0 · 随听音乐（稳定版）：\n1. Folia 歌词动画重做：对照 Folia 原仓库的排版与配色规则，取消每个字随机彩色和大范围光晕，改为「未唱银灰白 / 已唱银白 / 当前词暖金 / 当前字白热高亮 + 金色柔光」；加入词级字号差异与上下错落（Folia wordScales / wordJags 轻量实现），当前字依次弹入闪光，四款主题（流光/浮名/心象/云阶）视觉统一。\n2. 解决卡顿：去掉背景几何图形的常驻漂移动画、两团呼吸光晕、整句逐字入场阴影、整句透明度过渡与大面积 backdrop-filter；只在单个当前字上做一次 transform/opacity 弹入，背景与已拍字零常驻动画；渲染循环从 60fps rAF 改为 90ms 状态定时器，只在字/词变化时改类，舞台关闭即清空计时器。\n3. 悬浮歌词独立出来：安卓 App 的悬浮歌词入口从全屏歌词页移出，放到播放页右上角评论按钮正下方，做成低对比玻璃胶囊（开启后显示「悬浮中」），与顶栏融为一体；网页版不显示该入口。全屏歌词与悬浮歌词彻底拆成两个独立功能。\n4. 保留 V1.1.9 全部修复：更新下载 1%→100% 连续进度条、网页版启动优化、覆盖安装保留「我的喜欢」与歌单、仅竖屏、分享功能不变。\n5. 网页版同步 V1.2.0（缓存版本 v=140），安卓 APK versionCode 10200 / versionName 1.2.0。",
+  "body": "V1.3.0 · 随听音乐（稳定版）：\n1. 对齐 Folia 截图重做字体颜色变化：心象主题恢复“每个字不同颜色”——但限定在同一色系的柔和粉彩（樱粉/雾紫/浅桃/奶白等），当前字先白色高亮再落回该字自己的粉彩并带同色柔光与圆环；云阶主题强化词级字号差，当前字放大成大字 + 主题色发光，更接近 Folia 原效果。\n2. 新增自定义字体颜色：全屏歌词主题栏右侧新增调色圆钮，点开可选 6 个预设色（暖金/樱粉/雾紫/天蓝/薄荷/珊瑚）、任意自定义取色（系统取色器）、一键「跟随主题」；自定义色会同时改变高亮字、光晕、心象粉彩色系与已唱字微色调，自动保存，下次打开仍生效。\n3. 保留 V1.2.0 全部性能优化：背景/已唱字零常驻动画、当前单字一次轻量弹入、90ms 状态定时器、无大面积 backdrop-filter，实测舞台常驻动画 1～3 个、关闭后为 0。\n4. 保留 V1.2.0 交互：悬浮歌词入口独立位于播放页右上角评论下方；网页版不显示悬浮入口；更新下载进度条、网页版启动优化、覆盖安装保留喜欢与歌单均不变。\n5. 网页版缓存 v=141，安卓 APK versionCode 10300 / versionName 1.3.0。",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.2.0.apk",
-      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.2.0/SuiTing-Music-v1.2.0.apk",
-      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.2.0/SuiTing-Music-v1.2.0.apk",
-      "size": 6824545,
-      "sha256": "222f06c0e44e5127306889d415aa723a4cd0b2eef1effceeb3a0b905d9ba3c21",
+      "name": "SuiTing-Music-v1.3.0.apk",
+      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.3.0/SuiTing-Music-v1.3.0.apk",
+      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.3.0/SuiTing-Music-v1.3.0.apk",
+      "size": 6827927,
+      "sha256": "a6c383f2fc3f5cd5246db88a5d35043642f4cacddcaba406c7f95ddf60749a9c",
       "source": "国内可直连镜像（gh-proxy）"
     }
   ],
-  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.2.0/SuiTing-Music-v1.2.0.apk",
+  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.3.0/SuiTing-Music-v1.3.0.apk",
   "download_source": "国内可直连镜像（gh-proxy）",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.2.0/SuiTing-Music-v1.2.0.apk",
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.2.0/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.2.0/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.2.0/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.2.0/SuiTing-Music-v1.2.0.apk",
-    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.2.0.apk"
+    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.3.0/SuiTing-Music-v1.3.0.apk",
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.3.0/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.3.0/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.3.0/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.3.0/SuiTing-Music-v1.3.0.apk",
+    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.3.0.apk"
   ],
-  "size": 6824545,
-  "sha256": "222f06c0e44e5127306889d415aa723a4cd0b2eef1effceeb3a0b905d9ba3c21",
+  "size": 6827927,
+  "sha256": "a6c383f2fc3f5cd5246db88a5d35043642f4cacddcaba406c7f95ddf60749a9c",
   "extract_code": ""
 }

@@ -10,6 +10,15 @@
   'use strict';
 
   var THEME_KEY = 'suiting_lyric_theme_v1';
+  var COLOR_KEY = 'suiting_lyric_stage_color_v1';
+  var COLOR_PRESETS = [
+    { name: '暖金', value: '#ffd166' },
+    { name: '樱粉', value: '#ff9ecb' },
+    { name: '雾紫', value: '#c4a8ff' },
+    { name: '天蓝', value: '#8fd3ff' },
+    { name: '薄荷', value: '#8ce8cf' },
+    { name: '珊瑚', value: '#ff9a8a' }
+  ];
   var FLOAT_KEY = 'suiting_float_lyric_v1';
   var THEMES = [
     { id: 'lumi', name: '流光', desc: '单行居中 · 逐字点亮' },
@@ -23,6 +32,7 @@
   var els = {};
   var stageOpen = false;
   var theme = 'lumi';
+  var customColor = '';
   var stageTimer = 0;
   var floatTimer = 0;
 
@@ -57,6 +67,40 @@
   function escHtml(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function normHex(v) {
+    var s = String(v || '').trim();
+    if (/^#?[0-9a-fA-F]{6}$/.test(s)) return '#' + s.replace('#', '').toLowerCase();
+    return '';
+  }
+  function hexToRgb(hex) {
+    var h = normHex(hex) || '#ffd166';
+    return { r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) };
+  }
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    var h = 0, s = 0, l = (mx + mn) / 2;
+    if (d) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+    }
+    return { h: h, s: s * 100, l: l * 100 };
+  }
+  function hexToHsl(hex) { var c = hexToRgb(hex); return rgbToHsl(c.r, c.g, c.b); }
+  function mixHex(a, b, t) {
+    var ca = hexToRgb(a), cb = hexToRgb(b);
+    t = clamp(Number(t) || 0, 0, 1);
+    var r = Math.round(ca.r + (cb.r - ca.r) * t);
+    var g = Math.round(ca.g + (cb.g - ca.g) * t);
+    var bl = Math.round(ca.b + (cb.b - ca.b) * t);
+    var to = function (n) { return ('0' + n.toString(16)).slice(-2); };
+    return '#' + to(r) + to(g) + to(bl);
+  }
+  function rgbaStr(hex, a) { var c = hexToRgb(hex); return 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',' + a + ')'; }
+
   function fmtTime(sec) {
     sec = Math.max(0, Math.floor(Number(sec) || 0));
     var m = Math.floor(sec / 60), s = sec % 60;
@@ -214,6 +258,16 @@
         '<span class="ls-top-spacer" aria-hidden="true"></span>' +
       '</header>' +
       '<div class="ls-themes" id="ls-themes" role="tablist" aria-label="歌词动画样式"></div>' +
+      '<div class="ls-color-pop hidden" id="ls-color-pop" role="dialog" aria-label="自定义字体颜色">' +
+        '<div class="ls-color-title">字体颜色</div>' +
+        '<div class="ls-color-presets" id="ls-color-presets">' +
+          COLOR_PRESETS.map(function (p) { return '<button type="button" class="ls-color-swatch" data-ls-color="' + p.value + '" aria-label="' + p.name + '" title="' + p.name + '" style="--sw:' + p.value + '"></button>'; }).join('') +
+        '</div>' +
+        '<div class="ls-color-row">' +
+          '<label class="ls-color-custom"><input type="color" id="ls-color-input" aria-label="自定义颜色" /><span class="ls-color-pick-dot">+</span><em>自定义颜色</em></label>' +
+          '<button type="button" class="ls-color-reset" id="ls-color-reset">跟随主题</button>' +
+        '</div>' +
+      '</div>' +
       '<main class="ls-stage" id="ls-stage" data-theme="lumi"></main>' +
       '<footer class="ls-bottom">' +
         '<div class="ls-trans" id="ls-trans"></div>' +
@@ -250,16 +304,56 @@
     els.like = $('ls-like');
     els.themes = $('ls-themes');
     els.shapes = $('ls-shapes');
+    els.colorBtn = $('ls-color-btn');
+    els.colorPop = $('ls-color-pop');
+    els.colorInput = $('ls-color-input');
+    els.colorReset = $('ls-color-reset');
 
     var html = '';
     for (var i = 0; i < THEMES.length; i++) {
       html += '<button type="button" class="ls-theme-pill" data-ls-theme="' + THEMES[i].id + '" role="tab">' + THEMES[i].name + '</button>';
     }
+    html += '<button type="button" class="ls-color-btn" id="ls-color-btn" aria-label="自定义字体颜色" aria-expanded="false" aria-controls="ls-color-pop"><span class="ls-color-dot" aria-hidden="true"></span></button>';
     els.themes.innerHTML = html;
+    els.colorBtn = $('ls-color-btn');
+    els.colorPop = $('ls-color-pop');
+    els.colorInput = $('ls-color-input');
+    els.colorReset = $('ls-color-reset');
     els.themes.addEventListener('click', function (e) {
+      var cb = e.target.closest('#ls-color-btn');
+      if (cb) {
+        e.stopPropagation();
+        toggleColorPanel();
+        return;
+      }
       var b = e.target.closest('[data-ls-theme]');
       if (!b) return;
+      toggleColorPanel(false);
       setTheme(b.getAttribute('data-ls-theme'));
+    });
+    els.colorPop.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var sw = e.target.closest('[data-ls-color]');
+      if (sw) {
+        setCustomColor(sw.getAttribute('data-ls-color'));
+        toggleColorPanel(false);
+        return;
+      }
+      if (e.target.closest('#ls-color-reset')) {
+        setCustomColor('');
+        toggleColorPanel(false);
+      }
+    });
+    els.colorPop.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'ls-color-input') {
+        var v = normHex(e.target.value);
+        if (v) { customColor = v; safeSet(COLOR_KEY, customColor); applyAccentVars(); }
+      }
+    });
+    document.addEventListener('click', function (e) {
+      if (!els.colorPop || els.colorPop.classList.contains('hidden')) return;
+      if (e.target.closest && (e.target.closest('#ls-color-pop') || e.target.closest('#ls-color-btn'))) return;
+      toggleColorPanel(false);
     });
     $('ls-back').addEventListener('click', close);
     $('ls-play').addEventListener('click', function () { try { opts.playPause && opts.playPause(); } catch (_) {} setTimeout(function () { syncStage(false); }, 60); });
@@ -369,6 +463,99 @@
     if (sub) sub.textContent = '当前：' + themeName(theme) + ' · 进入全屏歌词（手机 / 电脑）';
   }
 
+  function defaultAccentForTheme(id) {
+    return id === 'cadenza' ? '#ff9ecb' : '#ffd166';
+  }
+  function currentAccentBase() {
+    return customColor || defaultAccentForTheme(theme);
+  }
+  function cadenzaPalette() {
+    var hsl = hexToHsl(currentAccentBase());
+    var offsets = [-24, -8, 8, 24, -40, 40, -14, 16, 0, 32];
+    var sat = clamp(hsl.s * 0.58 + 14, 46, 68);
+    var out = [];
+    for (var i = 0; i < offsets.length; i++) {
+      var h = ((hsl.h + offsets[i]) % 360 + 360) % 360;
+      out.push({
+        c: 'hsl(' + h.toFixed(1) + ' ' + sat.toFixed(1) + '% 82%)',
+        g: 'hsla(' + h.toFixed(1) + ', ' + Math.min(88, sat + 14).toFixed(1) + '%, 75%, .68)',
+        g2: 'hsla(' + h.toFixed(1) + ', 86%, 70%, .24)'
+      });
+    }
+    return out;
+  }
+  function repaintCadenzaTints() {
+    if (!els.stage || theme !== 'cadenza' || !view.unitEls || !view.unitEls.length) return;
+    var pal = cadenzaPalette();
+    for (var i = 0; i < view.units.length && i < view.unitEls.length; i++) {
+      var u = view.units[i], node = view.unitEls[i];
+      if (!node) continue;
+      var col = pal[Number(u.tintIdx) % pal.length] || pal[0];
+      node.style.setProperty('--u-c', col.c);
+      node.style.setProperty('--u-glow', col.g);
+      node.style.setProperty('--u-glow2', col.g2);
+      var item = node.closest ? node.closest('.ls-cad-item') : null;
+      if (item) {
+        item.style.setProperty('--u-c', col.c);
+        item.style.setProperty('--u-glow', col.g);
+        item.style.setProperty('--u-glow2', col.g2);
+      }
+    }
+  }
+  function updateColorUI() {
+    if (!els.colorBtn) return;
+    var base = currentAccentBase();
+    var dot = els.colorBtn.querySelector('.ls-color-dot');
+    if (dot) dot.style.background = customColor ? base : '';
+    els.colorBtn.classList.toggle('custom', !!customColor);
+    els.colorBtn.setAttribute('aria-label', customColor ? '自定义字体颜色 ' + customColor : '自定义字体颜色');
+    if (els.colorPop) {
+      var items = els.colorPop.querySelectorAll('[data-ls-color]');
+      for (var i = 0; i < items.length; i++) {
+        items[i].classList.toggle('active', !!customColor && items[i].getAttribute('data-ls-color').toLowerCase() === customColor);
+      }
+    }
+    if (els.colorInput) els.colorInput.value = base;
+    if (els.colorReset) els.colorReset.classList.toggle('is-default', !customColor);
+  }
+  function applyAccentVars() {
+    if (!root) return;
+    var base = currentAccentBase();
+    var c = hexToRgb(base);
+    root.style.setProperty('--ls-accent', base);
+    root.style.setProperty('--ls-accent-bright', mixHex(base, '#ffffff', 0.58));
+    root.style.setProperty('--ls-accent-2', mixHex(base, '#ffffff', 0.16));
+    root.style.setProperty('--ls-accent-soft-text', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.72)');
+    root.style.setProperty('--ls-accent-glow', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.72)');
+    root.style.setProperty('--ls-accent-glow2', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.26)');
+    root.style.setProperty('--ls-accent-block1', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.94)');
+    root.style.setProperty('--ls-accent-block2', 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',.58)');
+    if (customColor) {
+      var td = hexToRgb(mixHex(base, '#f2f5fb', 0.86));
+      var tb = hexToRgb(mixHex(base, '#eaf0fb', 0.91));
+      root.style.setProperty('--ls-text-done', 'rgba(' + td.r + ',' + td.g + ',' + td.b + ',.94)');
+      root.style.setProperty('--ls-text', 'rgba(' + tb.r + ',' + tb.g + ',' + tb.b + ',.72)');
+    } else {
+      root.style.setProperty('--ls-text-done', 'rgba(242,245,251,.94)');
+      root.style.setProperty('--ls-text', 'rgba(234,239,248,.72)');
+    }
+    updateColorUI();
+    repaintCadenzaTints();
+  }
+  function setCustomColor(v) {
+    var n = normHex(v);
+    customColor = n || '';
+    safeSet(COLOR_KEY, customColor);
+    applyAccentVars();
+  }
+  function toggleColorPanel(show) {
+    if (!els.colorPop) return;
+    var hidden = els.colorPop.classList.contains('hidden');
+    var open = typeof show === 'boolean' ? show : hidden;
+    els.colorPop.classList.toggle('hidden', !open);
+    if (els.colorBtn) els.colorBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function setTheme(id) {
     id = normalizeTheme(id);
     if (id === theme) return;
@@ -378,6 +565,7 @@
     view.theme = '';
     view.lineIdx = -2;
     if (stageOpen) syncStage(true);
+    applyAccentVars();
     updateFloatUI();
   }
 
@@ -462,23 +650,31 @@
       var r = hash01(seedText + ':' + wi + ':' + wtext);
       var scale;
       if (isPunct[wi]) scale = 0.84;
-      else if (isMinor[wi]) scale = 0.70;
-      else if (wi === keyIdx && groups.length > 1) scale = 1.32;
-      else scale = 0.88 + r * 0.22;
+      else if (isMinor[wi]) scale = 0.68;
+      else if (wi === keyIdx && groups.length > 1) scale = 1.38;
+      else scale = 0.86 + r * 0.26;
       var jr = hash01(seedText + ':j:' + wi + ':' + wtext);
       var jag = 0;
       if (!(wi === keyIdx && groups.length > 1)) {
-        jag = (jr - 0.5) * 2 * (isMinor[wi] ? 0.16 : 0.10);
+        jag = (jr - 0.5) * 2 * (isMinor[wi] ? 0.18 : 0.11);
       }
       for (var ui = 0; ui < wg.length; ui++) {
         wg[ui].widx = wi;
         wg[ui].wscale = scale;
         wg[ui].wjag = jag;
         wg[ui].wkey = wi === keyIdx;
+        wg[ui].wminor = isMinor[wi];
       }
     }
-    // 未入组的空格等给默认
-    for (var v = 0; v < vis.length; v++) if (vis[v].widx == null) { vis[v].widx = 0; vis[v].wscale = 1; vis[v].wjag = 0; }
+    // 未入组的空格等给默认，并为每个字分配确定性的色彩槽位（心象粉彩字色）
+    var prevTint = -1;
+    for (var v = 0; v < vis.length; v++) {
+      if (vis[v].widx == null) { vis[v].widx = 0; vis[v].wscale = 1; vis[v].wjag = 0; }
+      var ti = Math.floor(hash01(seedText + ':tint:' + v) * 10);
+      if (ti === prevTint) ti = (ti + 1) % 10;
+      vis[v].tintIdx = ti;
+      prevTint = ti;
+    }
     return units;
   }
 
@@ -486,6 +682,12 @@
     if (u.space) return '<span class="ls-space"></span>';
     var sc = Number(u.wscale) || 1;
     var jag = Number(u.wjag) || 0;
+    if (theme === 'partita') {
+      if (u.wkey) sc = Math.max(sc, 1.46);
+      else if (u.wminor) sc = Math.min(sc, 0.68);
+      else sc = clamp(sc * 1.08, 0.84, 1.28);
+      jag *= 1.55;
+    }
     return '<span class="ls-w" style="--s:' + sc.toFixed(3) + ';--y:' + jag.toFixed(3) + 'em"><span class="ls-u">' + escHtml(u.text) + '</span></span>';
   }
 
@@ -670,6 +872,7 @@
       makeUnitEls(patEl, units);
       view.rowEls = patEl ? Array.prototype.slice.call(patEl.querySelectorAll('.ls-pat-row')) : null;
     }
+    repaintCadenzaTints();
   }
 
   function updateUnitEls(progress) {
@@ -1078,7 +1281,10 @@
   function bindGlobalEvents() {
     document.addEventListener('keydown', function (e) {
       if (!stageOpen) return;
-      if (e.key === 'Escape') { close(); }
+      if (e.key === 'Escape') {
+        if (els.colorPop && !els.colorPop.classList.contains('hidden')) { toggleColorPanel(false); return; }
+        close();
+      }
       else if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); try { opts.playPause && opts.playPause(); } catch (_) {} }
       else if (e.key === 'ArrowLeft') { try { opts.prev && opts.prev(); } catch (_) {} }
       else if (e.key === 'ArrowRight') { try { opts.next && opts.next(); } catch (_) {} }
@@ -1111,7 +1317,9 @@
   function init(callbacks) {
     opts = callbacks || {};
     theme = normalizeTheme(safeGet(THEME_KEY) || 'lumi');
+    customColor = normHex(safeGet(COLOR_KEY) || '');
     buildRoot();
+    applyAccentVars();
     try { document.body.classList.toggle('has-android-bridge', hasAndroidBridge()); } catch (_) {}
     var pfab = $('player-float');
     if (pfab && !pfab._lsBound) {
