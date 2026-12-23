@@ -1220,6 +1220,9 @@
     state.videoMode = false;
 
     let info = null;
+    if (track.bili && !track._biliCachedUrl && track.biliCacheId) {
+      try { await hydrateBiliCache(); } catch (_) {}
+    }
     if (track.bili && track._biliCachedUrl) {
       info = { url: track._biliCachedUrl, preview: false, qualityTag: '本地缓存' };
     } else if (track.isLocal) {
@@ -4749,7 +4752,7 @@
     closeModal('modal-more');
     if (!currentPlayableUrl(track)) toast('正在准备下载…');
     const ok = await startTrackDownload(track, { quiet: true });
-    toast(ok ? (track.bili ? '已保存到本地缓存，可在「我的 → 下载」离线听' : ('已开始下载，可在「我的 → ' + (track.isVideo ? '视频' : '下载') + '」里离线听')) : '下载失败，请稍后再试');
+    toast(ok ? (track.bili ? (track.biliNativeSaved ? '已保存到本地缓存和「我的 → 下载」' : '已保存到本地缓存，离线也能听') : ('已开始下载，可在「我的 → ' + (track.isVideo ? '视频' : '下载') + '」里离线听')) : '下载失败，请稍后再试');
   }
   async function downloadTracksSequential(tracks) {
     const canNative = !!(window.AndroidNative && window.AndroidNative.download);
@@ -5607,7 +5610,7 @@
         if (targetIsFav) added = addTrackIdsInOrderToFavorites(importedIds);
         else if (targetPl) added = addTrackIdsInOrderToPlaylist(targetPl, importedIds);
         addedTotal += added;
-        tracks.forEach((t) => { if (t && t.bili) { try { cacheBiliTrack(t, { quiet: true }); } catch (_) {} } });
+        tracks.forEach((t) => { if (t && t.bili) { try { cacheBiliTrack(t, { quiet: true }).then((ok) => { if (ok) toast('B 站音频已保存到本地缓存，视频下架也能听'); }); } catch (_) {} } });
       }
       if (!addedTotal) throw new Error('没有导入到新曲目');
       const where = targetIsFav ? '我的喜欢' : (targetPl ? targetPl.name : '歌单');

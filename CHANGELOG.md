@@ -14,7 +14,7 @@
 
 **发布信息**
 - 网页版缓存 `?v=153` / `suiting-shell-v153-1`，GitHub Pages 同步新名称、LOGO 与 B 站导入逻辑；本地 `server.py` 已把 `bilibili.com` / `bilivideo.com` / `hdslb.com` 加入白名单并补 Referer。GitHub Pages 静态站受 B 站跨域限制时，B 站导入请用安卓 App 或本地 `server.py` 打开网页版。
-- APK：`SuiTing-Music-v1.5.3.apk`（7572740 字节，sha256 `0568274dfaa578b440e295f0dfd22216a0d133e97b1470e0f5e0e107bb9d2c59`），versionCode 10503 / versionName 1.5.3。
+- APK：`SuiTing-Music-v1.5.3.apk`（7572815 字节，sha256 `24576dffe438a519ee29cd01ee773aa67d32482dc9567e8c572c1c837686f528`），versionCode 10503 / versionName 1.5.3。
 
 ## V1.5.2 — 2026-12-24
 
