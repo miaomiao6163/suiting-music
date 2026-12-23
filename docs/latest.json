@@ -1,31 +1,31 @@
 {
-  "tag_name": "v1.4.1",
-  "web_tag_name": "v1.4.1",
-  "name": "V1.4.1 · 随听音乐",
+  "tag_name": "v1.5.0",
+  "web_tag_name": "v1.5.0",
+  "name": "V1.5.0 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "V1.4.1 · 随听音乐（稳定版）：\n1. 修复全屏歌词「背景」面板缩略图在部分手机 WebView 下塌成细线的问题，6 套背景预览卡恢复正常显示。\n2. 修复窄屏手机主题栏把调色钮挤到第二行、又被背景面板遮住的问题；主题/背景/调色按钮现在始终单行显示，网页版和 App 都能直接切换 6 套背景与自定义字体颜色。\n3. 心象主题移除当前字外面的圆环，改为按阅读顺序铺开的自然波浪字云；浮名主题去掉生硬黄色色块，改为通透暖金柔光高亮。\n4. 四套主题的单字弹入幅度与词级字号差整体柔化，已唱/未唱过渡更自然；保留 90ms 状态定时器与静态背景，不增加常驻动画。\n5. 保留 V1.4.0 全部能力：几何/星空/隐现/莫奈/漫游/极简六套背景、莫奈/漫游自动取当前封面、四主题逐字歌词、自定义字体颜色、独立悬浮歌词入口、更新下载进度条、覆盖安装保留喜欢与歌单。\n6. 网页版缓存 v=143，安卓 APK versionCode 10401 / versionName 1.4.1。",
+  "body": "V1.5.0 · 随听音乐：\n1. 全屏歌词新增「莫奈」海报主题：左词右封，可拖封面、切换方图/竖幅、镜像、关键词放大、换封面图与海报短句。\n2. 全屏歌词新增「播放队列拼贴」：封面拼贴墙 + 当前歌曲大卡实时歌词，支持点选切歌、左右滑动切歌、边缘暗角/海报叠色调节。\n3. 背景系统升级：几何/星空/隐现/莫奈/漫游/极简全部可调参数（遮罩、强度、点阵/网点、像素粒度、斜切位置、保留封面原色），并支持上传自定义背景图。\n4. 字体颜色新增「跟随封面自动取色」，也保留 6 个预设色、任意取色与跟随主题。\n5. 沉浸式底栏与字幕设置：轻点歌词空白隐藏控制栏；设置面板可调译文字号/浓度、下一句预览、底栏高度、进度条与喜欢按钮显示。\n6. 切换主题/背景/换歌加入柔和淡入过渡，保留 90ms 状态定时器与静态背景，低负载不易卡顿。\n7. 更新下载重做：原生 8 线程分段 + 多线路 64KB 实测选速，修正下载进度一直 0%、速度不显示的问题，进度真实上涨并显示 MB 与 MB/s。\n8. 安卓悬浮歌词移除占宽的 Aa 按钮，字幕右侧恢复完整宽度；字号、透明度、字幕颜色统一移到「设置 → 悬浮歌词 → 悬浮字幕样式」。\n9. 网页版缓存 v=150；安卓 APK versionCode 10500 / versionName 1.5.0。",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.4.1.apk",
-      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.4.1/SuiTing-Music-v1.4.1.apk",
-      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.4.1/SuiTing-Music-v1.4.1.apk",
-      "size": 6832960,
-      "sha256": "b905d2e4ce66c7c3ca33ff6b5c5200f0a5fb893d983da73b784e1b7b54739334",
+      "name": "SuiTing-Music-v1.5.0.apk",
+      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.0/SuiTing-Music-v1.5.0.apk",
+      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.0/SuiTing-Music-v1.5.0.apk",
+      "size": 6860121,
+      "sha256": "90b57d8ee9f9b3b8a56c061783714c4e8056db55779976b772686ac5924bf88d",
       "source": "国内可直连镜像（gh-proxy）"
     }
   ],
-  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.4.1/SuiTing-Music-v1.4.1.apk",
+  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.0/SuiTing-Music-v1.5.0.apk",
   "download_source": "国内可直连镜像（gh-proxy）",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.4.1/SuiTing-Music-v1.4.1.apk",
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.4.1/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.4.1/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.4.1/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.4.1/SuiTing-Music-v1.4.1.apk",
-    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.4.1.apk"
+    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.0/SuiTing-Music-v1.5.0.apk",
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.0/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.0/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.0/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.0/SuiTing-Music-v1.5.0.apk",
+    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.0.apk"
   ],
-  "size": 6832960,
-  "sha256": "b905d2e4ce66c7c3ca33ff6b5c5200f0a5fb893d983da73b784e1b7b54739334",
+  "size": 6860121,
+  "sha256": "90b57d8ee9f9b3b8a56c061783714c4e8056db55779976b772686ac5924bf88d",
   "extract_code": ""
 }

@@ -1605,3 +1605,7 @@ body.has-app-bg .mine-foot { color: rgba(255,255,255,.62); text-shadow: 0 1px 6p
     letter-spacing: 1px;
   }
 }
+
+/* V1.5.0：更多面板「播放列表」右侧两个胶囊 */
+.more-head-acts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.more-head-acts .more-mode-pill { white-space: nowrap; }

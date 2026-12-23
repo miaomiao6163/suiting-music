@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.4.1';
-  const APP_VERSION_CODE = 10401;
+  const APP_VERSION = '1.5.0';
+  const APP_VERSION_CODE = 10500;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -387,7 +387,7 @@
       'modal-more', 'more-title', 'more-lyric-stage', 'more-addto', 'more-ringtone', 'more-mode', 'more-mode-val', 'more-speed', 'more-speed-val',
       'more-download', 'more-share', 'more-quality', 'more-quality-val',
       // V1.0.8
-      'feed-comment-btn', 'feed-share-btn', 'more-mode-ico', 'more-mode-pill', 'more-mode-pill-ico', 'more-mode-pill-txt',
+      'feed-comment-btn', 'feed-share-btn', 'more-mode-ico', 'more-mode-pill', 'more-mode-pill-ico', 'more-mode-pill-txt', 'more-lattice', 'settings-float-style',
       'more-queue', 'more-queue-more', 'modal-speed', 'speed-title-val', 'speed-ticks', 'speed-range',
       'share-link-preview', 'share-moments', 'share-qzone', 'share-weibo',
       'mine-tabs', 'mine-pane-pl', 'mine-pane-dl', 'mine-pane-video', 'dl-list', 'dlv-list', 'dl-count', 'dlv-count',
@@ -3695,7 +3695,7 @@
     try { scheduleBgPresetPreload(); } catch (_) {}
     if (el.settings_bg_note) el.settings_bg_note.textContent = bgDisplayText(bgCurrentValue());
     updateBgPresetUI();
-    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 应用内高速多线路下载更新（进度条 + 后台 + 自动安装）';
+    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 应用内高速多线路下载更新（真实进度 + 速度显示 + 自动安装）';
     try { renderUpdateUI(); } catch (_) {}
     const opt = feedSourceOption(state.settings && state.settings.feedPlatform);
     if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
@@ -3822,10 +3822,10 @@
     } catch (_) {}
     return null;
   }
-  // V1.0.18：应用内高速下载（原生多源多线程 + 前台服务后台下载 + 通知栏进度/速度 + 悬浮条 + 设置·我的下载）
+  // V1.5.0：应用内高速下载（原生 8 线程分段 + 多线路实测选速 + 实时进度/速度 + 悬浮条 + 设置·我的下载）
   const UPDATE_META_KEY = 'suiting-update-dl-meta';
   let _updatePollTimer = 0;
-  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '', mirrorList: [], mirrorIndex: 0, attemptAt: 0, lastProgressAt: 0, browserFallbackOpened: false };
+  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '', mirrorList: [], mirrorIndex: 0, attemptAt: 0, lastProgressAt: 0, browserFallbackOpened: false, probing: false };
   function stopUpdatePolling() {
     if (_updatePollTimer) { clearInterval(_updatePollTimer); _updatePollTimer = 0; }
   }
@@ -3884,8 +3884,10 @@
         ? ('线路 ' + (Math.min(Number(d.mirrorIndex) || 0, mList.length - 1) + 1) + '/' + mList.length)
         : (d.mirrors + ' 线路加速'))
       : '';
-    const subText = d.active ? ([sizeTxt, speedTxt, lineTxt].filter(Boolean).join(' · ') || '正在连接最快下载线路…') : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? (d.error || '请检查网络后重试') : ''));
-    const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : ((d.status === 1 || d.status === 0) ? '正在连接最快线路…' : ('正在高速下载 V' + (d.tag || ''))));
+    const subText = d.active
+      ? (d.probing ? '正在测速选择最快下载线路…' : ([sizeTxt ? ('已下载 ' + sizeTxt) : '', speedTxt, lineTxt].filter(Boolean).join(' · ') || '正在连接最快下载线路…'))
+      : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? (d.error || '请检查网络后重试') : ''));
+    const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : (d.probing ? '正在准备下载…' : ((d.status === 1 || d.status === 0) ? '正在启动下载…' : ('正在下载安装包 V' + (d.tag || '')))));
     const showProgress = hasTask && (d.active || d.ready || d.failed);
     const showTask = hasTask && showProgress;
 
@@ -3906,7 +3908,7 @@
         el.update_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
         el.update_status.textContent = d.active
           ? (d.engine === 'fast'
-            ? '16 线程多线路高速下载中；点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
+            ? '8 线程分段 + 多线路高速下载中；点「放到后台下载」可继续听歌，底部进度条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
             : '应用内下载中，线路不通会自动切换备用线路；也可以点「浏览器下载」直接交给系统浏览器下载。')
           : (d.ready ? '新版本已下载完成，覆盖安装即可，数据不丢。' : ('应用内下载失败：' + (d.error || '请检查网络后重试')));
       }
@@ -3984,15 +3986,20 @@
     if (status === 2 && downloaded > 0) {
       if (nativeSpeed > 0) {
         _updateDl.speed = nativeSpeed;
-      } else if (_updateDl.lastAt) {
+        _updateDl.lastBytes = downloaded;
+        _updateDl.lastAt = now;
+      } else if (_updateDl.lastAt && downloaded !== _updateDl.lastBytes) {
         const dt = (now - _updateDl.lastAt) / 1000;
-        if (dt > 0.2) {
+        if (dt > 0.15) {
           const inst = Math.max(0, (downloaded - _updateDl.lastBytes) / dt);
-          if (inst > 0) _updateDl.speed = _updateDl.speed ? (_updateDl.speed * 0.55 + inst * 0.45) : inst;
+          if (inst > 0) _updateDl.speed = _updateDl.speed ? (_updateDl.speed * 0.5 + inst * 0.5) : inst;
+          _updateDl.lastBytes = downloaded;
+          _updateDl.lastAt = now;
         }
+      } else if (!_updateDl.lastAt) {
+        _updateDl.lastBytes = downloaded;
+        _updateDl.lastAt = now;
       }
-      _updateDl.lastBytes = downloaded;
-      _updateDl.lastAt = now;
       _updateDl.lastProgressAt = now;
     } else if (status === 1) {
       _updateDl.speed = nativeSpeed || 0;
@@ -4021,7 +4028,9 @@
     } else if (status === 1 || status === 2 || status === 4) {
       _updateDl.active = true; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = false;
       if (status === 1 && total === 0) _updateDl.pct = 0;
-      else _updateDl.pct = _updateDl.total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / _updateDl.total))) : (_updateDl.pct || 0);
+      else if (_updateDl.total > 0 && downloaded > 0) _updateDl.pct = Math.max(1, Math.min(status === 8 ? 100 : 99, Math.round(downloaded * 100 / _updateDl.total)));
+      else if (_updateDl.total > 0 && downloaded >= _updateDl.total) _updateDl.pct = 100;
+      else _updateDl.pct = _updateDl.pct || 0;
     }
     renderUpdateUI();
     return true;
@@ -4037,7 +4046,7 @@
       const base = _updateDl.lastProgressAt || _updateDl.attemptAt || _updateDl.startedAt || now;
       const elapsed = now - base;
       const waitingFirstByte = (status === 0 || status === 1) && downloaded === 0;
-      if ((waitingFirstByte && elapsed > 15000) || (!waitingFirstByte && elapsed > 45000)) {
+      if ((waitingFirstByte && elapsed > 18000) || (!waitingFirstByte && elapsed > 45000)) {
         _updateDl._switching = true;
         try { advanceLegacyMirror(waitingFirstByte ? '连接超时' : '下载卡住'); } finally { _updateDl._switching = false; }
       }
@@ -4046,7 +4055,7 @@
   }
   function startUpdateProgressPolling() {
     stopUpdatePolling();
-    _updatePollTimer = setInterval(() => { refreshUpdateProgressFromNative(); }, 350);
+    _updatePollTimer = setInterval(() => { refreshUpdateProgressFromNative(); }, 220);
     refreshUpdateProgressFromNative();
   }
   function adoptNativeState(meta) {
@@ -4137,6 +4146,35 @@
     toast('请把下载链接粘贴到浏览器打开：' + url);
     return false;
   }
+  function probeFastestMirrors(list, timeoutMs) {
+    return new Promise((resolve) => {
+      const arr = Array.isArray(list) ? list.slice() : [];
+      if (arr.length <= 1) { resolve(arr); return; }
+      const started = [];
+      let settled = false;
+      const finish = (bestIdx) => {
+        if (settled) return;
+        settled = true;
+        if (bestIdx > 0) {
+          const best = arr[bestIdx];
+          arr.splice(bestIdx, 1);
+          arr.unshift(best);
+        }
+        resolve(arr);
+      };
+      const t = setTimeout(() => finish(-1), timeoutMs || 2600);
+      arr.forEach((u, i) => {
+        if (i >= 5) return;
+        try {
+          const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+          const to = setTimeout(() => { try { ctl && ctl.abort(); } catch (_) {} }, (timeoutMs || 2600) + 200);
+          fetch(u, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+            .then(() => { clearTimeout(to); if (!settled) { clearTimeout(t); finish(i); } })
+            .catch(() => { clearTimeout(to); });
+        } catch (_) {}
+      });
+    });
+  }
   function advanceLegacyMirror(reason) {
     if (!window.AndroidNative || typeof window.AndroidNative.downloadApk !== 'function') return false;
     const meta = loadUpdateMeta() || {};
@@ -4153,7 +4191,7 @@
       _updateDl.mirrors = list.length;
       _updateDl.url = list[idx];
       _updateDl.active = true; _updateDl.failed = false; _updateDl.ready = false; _updateDl.complete = false;
-      _updateDl.status = 1; _updateDl.downloaded = 0; _updateDl.pct = 0; _updateDl.speed = 0;
+      _updateDl.status = 1; _updateDl.downloaded = 0; _updateDl.pct = 0; _updateDl.speed = 0; _updateDl.probing = false;
       _updateDl.lastBytes = 0; _updateDl.lastAt = 0; _updateDl.attemptAt = Date.now(); _updateDl.lastProgressAt = 0; _updateDl.error = '';
       try {
         window.AndroidNative.downloadApk(list[idx], legacyDownloadName(meta.apkName || _updateDl.apkName, meta.attemptSeq));
@@ -4192,20 +4230,49 @@
     const expectedSize = String((extra && extra.size) || rel.size || (rel.assets && rel.assets[0] && rel.assets[0].size) || '');
     const meta = { url: primary, apkName: finalName, tag: String(tag || ''), mirrors, mirrorIndex: 0, sha256: expectedSha, size: expectedSize };
     saveUpdateMeta(meta);
-    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: mirrors.length, engine: canFast ? 'fast' : 'legacy', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: 1, installRequested: false, mirrorList: mirrors.slice(), mirrorIndex: 0, attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false };
+    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: mirrors.length, engine: canFast ? 'fast' : 'legacy', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: canFast ? 1 : 0, installRequested: false, mirrorList: mirrors.slice(), mirrorIndex: 0, attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false, probing: !canFast && mirrors.length > 1 };
     renderUpdateUI();
-    try {
-      if (canFast) window.AndroidNative.startFastUpdate(meta.url, meta.apkName, mirrors.join('\n'), expectedSha, expectedSize);
-      else {
-        meta.attemptSeq = (Number(meta.attemptSeq) || 0) + 1;
-        saveUpdateMeta(meta);
-        window.AndroidNative.downloadApk(meta.url, legacyDownloadName(meta.apkName, meta.attemptSeq));
+    if (canFast) {
+      try {
+        window.AndroidNative.startFastUpdate(String(meta.url), String(meta.apkName), mirrors.join('\n'), String(expectedSha || ''), String(expectedSize || ''));
+      } catch (_) {
+        _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
+        return true;
       }
-    } catch (_) {
-      _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
+      startUpdateProgressPolling();
       return true;
     }
-    startUpdateProgressPolling();
+    const token = Date.now();
+    _updateDl._probeToken = token;
+    const beginLegacy = (ordered) => {
+      if (!_updateDl.active || _updateDl._probeToken !== token || _updateDl.ready || _updateDl.failed) return;
+      const list2 = (Array.isArray(ordered) && ordered.length) ? ordered : mirrors;
+      _updateDl.probing = false;
+      _updateDl.mirrorList = list2.slice();
+      _updateDl.mirrors = list2.length;
+      _updateDl.mirrorIndex = 0;
+      _updateDl.url = list2[0];
+      _updateDl.status = 1;
+      _updateDl.attemptAt = Date.now();
+      _updateDl.lastProgressAt = 0;
+      _updateDl.lastBytes = 0;
+      _updateDl.lastAt = 0;
+      const m2 = loadUpdateMeta() || meta;
+      m2.mirrors = list2;
+      m2.mirrorIndex = 0;
+      m2.url = list2[0];
+      m2.attemptSeq = (Number(m2.attemptSeq) || 0) + 1;
+      saveUpdateMeta(m2);
+      renderUpdateUI();
+      try {
+        window.AndroidNative.downloadApk(list2[0], legacyDownloadName(m2.apkName || meta.apkName, m2.attemptSeq));
+      } catch (_) {
+        _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
+        return;
+      }
+      startUpdateProgressPolling();
+    };
+    probeFastestMirrors(mirrors, 2400).then((ordered) => beginLegacy(ordered)).catch(() => beginLegacy(mirrors));
     return true;
   }
   function retryUpdateDownload() {
@@ -4364,10 +4431,10 @@
     if (id === 'modal-more') { const sp = $('modal-speed'); if (sp) sp.classList.add('hidden'); }
   }
   function anyModalOpen() {
-    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-downloads', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-float-style', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-downloads', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
   }
   function closeTopModal() {
-    const order = ['modal-update', 'modal-downloads', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
+    const order = ['modal-update', 'modal-downloads', 'modal-float-style', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
     for (const id of order) {
       const m = $(id);
       if (m && !m.classList.contains('hidden')) { closeModal(id); return true; }
@@ -5793,6 +5860,10 @@
     if (el.more_share) el.more_share.addEventListener('click', () => { closeModal('modal-more'); openShareSheet(); });
     if (el.more_quality) el.more_quality.addEventListener('click', () => { closeModal('modal-more'); openQualityModal(); });
     if (el.more_mode_pill) el.more_mode_pill.addEventListener('click', cyclePlayMode);
+    if (el.more_lattice) el.more_lattice.addEventListener('click', () => {
+      closeModal('modal-more');
+      setTimeout(() => { try { window.SuiTingLyricStage && window.SuiTingLyricStage.openQueue(); } catch (_) {} }, 130);
+    });
     if (el.more_queue) el.more_queue.addEventListener('click', (e) => {
       const row = e.target.closest('[data-more-play]');
       if (!row) return;
@@ -5830,6 +5901,9 @@
     if (el.settings_lyric_stage) el.settings_lyric_stage.addEventListener('click', () => {
       closeModal('modal-settings');
       setTimeout(() => { try { window.SuiTingLyricStage && window.SuiTingLyricStage.open(); } catch (_) {} }, 150);
+    });
+    if (el.settings_float_style) el.settings_float_style.addEventListener('click', () => {
+      try { window.SuiTingLyricStage && window.SuiTingLyricStage.openFloatStyleModal && window.SuiTingLyricStage.openFloatStyleModal(); } catch (_) {}
     });
     if (el.settings_float_lyric) el.settings_float_lyric.addEventListener('click', () => {
       try {
@@ -6023,6 +6097,7 @@
     // ---- 安卓返回键（原生层通过 evaluateJavascript 调 window.__suitingBack）
     window.__suitingBack = function () {
       try {
+        if (window.SuiTingLyricStage && window.SuiTingLyricStage.isQueueOpen && window.SuiTingLyricStage.isQueueOpen()) { window.SuiTingLyricStage.closeQueue(); return true; }
         if (window.SuiTingLyricStage && window.SuiTingLyricStage.isOpen()) { window.SuiTingLyricStage.close(); return true; }
         if (closeTopModal()) return true;
         if (state.playerOpen) { closePlayer(); return true; }
@@ -6203,6 +6278,12 @@
       if (window.SuiTingLyricStage) {
         window.SuiTingLyricStage.init({
           getTrack: () => getTrack(state.currentTrackId),
+          getQueue: () => (state.queue || []).map((id) => getTrack(id)).filter(Boolean),
+          getQueueIndex: () => state.queueIndex,
+          playQueueTrack: (id) => {
+            const tr = getTrack(id);
+            if (tr) playTrack(tr, { queue: (state.queue || []).slice(), manual: true });
+          },
           getTime: () => getCurrentTime(),
           getDuration: () => getDuration(),
           isPlaying: () => !!state.isPlaying,

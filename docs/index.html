@@ -17,11 +17,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <!-- V1.4.1：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
+  <!-- V1.5.0：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
   <link rel="preload" as="image" href="icons/icon-192.png" fetchpriority="high" />
   <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=137" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=143" />
-  <link rel="stylesheet" href="lyric-stage.css?v=143" />
+  <link rel="stylesheet" href="style.css?v=150" />
+  <link rel="stylesheet" href="lyric-stage.css?v=150" />
   <style>
     html,body{margin:0;background:#000;}
     .splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none;}
@@ -171,7 +171,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.4.1</div>
+        <div class="mine-foot">随听音乐 · V1.5.0</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -431,7 +431,10 @@
       <div class="more-list-card">
         <div class="more-list-head">
           <b>播放列表</b>
-          <button type="button" class="more-mode-pill" id="more-mode-pill"><span id="more-mode-pill-ico"></span><span id="more-mode-pill-txt">列表循环</span></button>
+          <div class="more-head-acts">
+            <button type="button" class="more-mode-pill" id="more-lattice"><span>队列拼贴</span></button>
+            <button type="button" class="more-mode-pill" id="more-mode-pill"><span id="more-mode-pill-ico"></span><span id="more-mode-pill-txt">列表循环</span></button>
+          </div>
         </div>
         <div id="more-queue" class="more-queue"></div>
         <button type="button" class="more-queue-more hidden" id="more-queue-more">查看更多 ⌄</button>
@@ -487,15 +490,15 @@
           <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
           <div class="bg-preset-grid">
             <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=143" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=150" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
               <span class="bg-preset-name">绯红 · 默认</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=143" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=150" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
               <span class="bg-preset-name">初音未来</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=143" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=150" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
               <span class="bg-preset-name">星空</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
@@ -505,11 +508,26 @@
           </div>
         </div>
         <div class="lyric-setting-wrap">
-          <div class="lyric-setting-hd"><span>歌词显示</span><span>全屏歌词 · 六套背景 · 自定义字色</span></div>
+          <div class="lyric-setting-hd"><span>歌词显示</span><span>全屏歌词 · 七套背景 · 自动取色 · 队列拼贴</span></div>
           <div class="lyric-setting-grid">
             <button type="button" class="lyric-setting-btn" id="settings-lyric-stage">
               <span class="ls-set-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.6C4 4.7 4.7 4 5.6 4H8M16 4h2.4c.9 0 1.6.7 1.6 1.6V8M20 16v2.4c0 .9-.7 1.6-1.6 1.6H16M8 20H5.6C4.7 20 4 19.3 4 18.4V16M7 10h10M7 14h6"/></svg></span>
               <span class="ls-set-txt"><b>全屏歌词舞台</b><small id="settings-lyric-theme-sub">当前：流光 · 进入全屏歌词（手机 / 电脑）</small></span>
+              <span class="opt-arrow">›</span>
+            </button>
+          </div>
+        </div>
+        <div class="lyric-setting-wrap">
+          <div class="lyric-setting-hd"><span>悬浮歌词（安卓）</span><span>字号 · 透明度 · 字幕颜色</span></div>
+          <div class="lyric-setting-grid">
+            <button type="button" class="lyric-setting-btn" id="settings-float-lyric">
+              <span class="ls-set-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="5.8" width="17.6" height="12.4" rx="3.2"/><path d="M6.8 10.6h6.8M6.8 14h5"/><path d="M17.4 10.2h1.2"/></svg></span>
+              <span class="ls-set-txt"><b>悬浮歌词开关</b><small id="settings-float-lyric-sub">切到后台后在屏幕顶部显示动态歌词</small></span>
+              <span class="opt-state" id="settings-float-lyric-state">关闭</span>
+            </button>
+            <button type="button" class="lyric-setting-btn" id="settings-float-style">
+              <span class="ls-set-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 19M18 5l-5 14M4 15h9"/><path d="M16 3h4v4"/></svg></span>
+              <span class="ls-set-txt"><b>悬浮字幕样式</b><small>调字号、透明度与字幕颜色（不占悬浮条宽度）</small></span>
               <span class="opt-arrow">›</span>
             </button>
           </div>
@@ -527,12 +545,43 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.4.1 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.5.0 · 8 线程分段高速更新（真实进度 / 速度 + 后台下载 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
       <div class="sheet-note" id="settings-bg-note"></div>
       <button type="button" class="sheet-cancel" data-close-modal="modal-settings">关闭</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：悬浮字幕样式 ===================== -->
+  <div id="modal-float-style" class="modal bottom hidden">
+    <div class="sheet-card">
+      <div class="sheet-title">悬浮字幕样式</div>
+      <div class="float-style-body">
+        <div class="float-style-preview" id="float-style-preview">
+          <b>当我望向你 我便沉沦</b>
+          <small id="float-style-preview-sub">Eu vou dobrar o meu olhar</small>
+        </div>
+        <div class="float-style-row">
+          <span>字幕字号</span>
+          <input type="range" id="float-style-font" min="0" max="100" step="1" value="27" aria-label="悬浮字幕字号" />
+          <em id="float-style-font-val">19sp</em>
+        </div>
+        <div class="float-style-row">
+          <span>字幕透明度</span>
+          <input type="range" id="float-style-alpha" min="25" max="100" step="1" value="100" aria-label="悬浮字幕透明度" />
+          <em id="float-style-alpha-val">100%</em>
+        </div>
+        <div class="float-style-custom">
+          <span>字幕颜色</span>
+          <label><span>自定义</span><input type="color" id="float-style-color" value="#ffd166" aria-label="自定义悬浮字幕颜色" /></label>
+        </div>
+        <div class="float-style-colors" id="float-style-colors"></div>
+        <div class="float-style-tip">悬浮条右上角不再显示 Aa 按钮，字幕右侧留出完整宽度；字号、透明度和颜色都在这里调，修改后立即生效。</div>
+        <button type="button" class="float-style-reset" id="float-style-reset">恢复默认样式</button>
+      </div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-float-style">关闭</button>
     </div>
   </div>
 
@@ -699,10 +748,10 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script defer src="platform.js?v=143"></script>
-  <script defer src="sources.js?v=143"></script>
-  <script defer src="localmedia.js?v=143"></script>
-  <script defer src="lyric-stage.js?v=143"></script>
-  <script defer src="app.js?v=143"></script>
+  <script defer src="platform.js?v=150"></script>
+  <script defer src="sources.js?v=150"></script>
+  <script defer src="localmedia.js?v=150"></script>
+  <script defer src="lyric-stage.js?v=150"></script>
+  <script defer src="app.js?v=150"></script>
 </body>
 </html>
