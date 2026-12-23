@@ -2,10 +2,10 @@
 
 随听音乐是一款基于 NOIR LUXE 深度定制的个人音乐 App（Android / iOS / 网页版通用前端）。
 
-- 当前版本：**V1.1.3**
-- 安卓安装包：`apk/随听音乐_V1.1.3.apk`
+- 当前版本：**V1.1.4**
+- 安卓安装包：`apk/随听音乐_V1.1.4.apk`
 - 安卓直链下载（应用内更新 & 分享用）：<https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk>
-- Release 附件：`SuiTing-Music-v1.1.3.apk`（见 [Releases](../../releases)）
+- Release 附件：`SuiTing-Music-v1.1.4.apk`（见 [Releases](../../releases)）
 - 网页版（永远自动最新，可直接发给别人打开）：<https://miaomiao6163.github.io/suiting-music/>
   - iPhone 用 Safari 打开 → 分享 → 「添加到主屏幕」，即以独立 App 图标运行（PWA），功能与安卓版一致。
 - iOS 原生工程（Capacitor，支持云端打包）：见 [`ios/README.md`](ios/README.md)
@@ -29,6 +29,7 @@
 
 | 版本 | 日期 | 更新内容 |
 | --- | --- | --- |
+| V1.1.4 | 2026-12-23 | 安卓 APK 启动修复：原生层回退 V1.0.16 已验证稳定基线（移除 classes5/FastDownloadService/DATA_SYNC 权限），KeepAliveService 与权限请求加异常保护，修复下载完成广播；保留 V1.0.18 前端与四款背景；网页版同步 V1.1.4。 |
 | V1.1.3 | 2026-12-23 | 修复安卓 APK 启动白屏闪退真正根因：修正 AndroidNative.startFastUpdate 原生字节码 invoke-static/range 寄存器数量（7→6）导致类校验失败的问题；保留 V1.0.18 前端全部功能与高速后台更新；网页版同步 V1.1.3。 |
 | V1.1.2 | 2026-12-23 | 修复 V1.1.1 安卓 APK 启动白屏闪退：APK 回滚到 V1.0.18 已验证稳定的前端与启动链路并更新版本号到 V1.1.2，保留高速后台更新、四款背景与全部播放/排版修复；网页版保留加载提速与背景预解码优化并同步 V1.1.2。 |
 | V1.1.1 | 2026-12-23 | 网页版与 APK 首屏加载提速：脚本预加载 + defer 并行、开屏轻量图标、Service Worker 预缓存三张背景与全量 App 壳（弱网 350ms 回缓存）；三张高清背景改 WebP（1080×1920）并启动时全部预解码完成后才收起开屏，首次打开直接完整清晰、切换绯红/初音未来/星空即点即高清，不再先糊后清或底部黑块；设置页缩略图改独立轻量 WebP，修复安卓空白；保留高速后台更新与全部既有修复。 |

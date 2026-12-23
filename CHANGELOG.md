@@ -1,5 +1,21 @@
 # 更新日志
 
+## V1.1.4 — 2026-12-23
+
+（versionCode 10104）
+
+**安卓 APK 启动闪退 · 回归已验证稳定原生基线**
+- V1.1.3 修正 `AndroidNative.startFastUpdate` 寄存器错误后仍白屏退出，说明 V1.0.18 新增的原生启动链路（classes5.dex、FastDownloadService、FOREGROUND_SERVICE_DATA_SYNC 权限及 dataSync 前台服务）在 HarmonyOS 7.0 / Pura 70 上仍不兼容
+- V1.1.4 原生层整体回退为此前在你手机上实际运行成功过的 V1.0.16 基线：仅保留 classes.dex~classes4.dex，移除 classes5.dex、FastDownloadService 与 DATA_SYNC 权限，仅保留已验证的 KeepAliveService（媒体播放前台服务）
+- 额外加固：MainActivity 启动 KeepAliveService 与请求通知权限均加 try/catch，异常不会导致启动退出；修复 ApkDownloadReceiver `setFilterById([J)` 传参错误（之前下载完成广播可能异常）
+- 界面保留 V1.0.18 稳定前端与四款高清背景、设置缩略图、应用内更新（改走 V1.0.16 已验证的 DownloadManager 通道，支持进度/后台/通知栏/我的下载/自动安装）、汽水歌单播放/歌词与排版修复
+- 网页版保留加载优化与 WebP 背景预加载，版本同步 V1.1.4
+
+**校验**
+- APK：`随听音乐_V1.1.4.apk`（6,781,580 字节，sha256 `8ca0ffe110f83e6ced289dd647e9904f25d3f1244127de6acee4fd430b350dc6`）
+- DEX 调用寄存器全量校验：`classes4.dex` 440 条 invoke 全部合法（0 错误）；无 classes5.dex
+- 本地 `file://` 前端初始化回归通过（无 JS 报错、默认绯红背景、版本 V1.1.4）
+
 ## V1.1.3 — 2026-12-23
 
 （versionCode 10103）
