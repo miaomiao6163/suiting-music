@@ -1465,9 +1465,56 @@
     netease: './netease_feed.json',
     qq: './qq_feed.json'
   };
+  // V1.0.14：汽水默认流改为「基于我的汽水喜欢歌单」生成的个性化发现流
+  // GitHub Actions 每 30 分钟用歌单种子 + 汽水官方接口刷新，排除歌单已有歌曲，只推相似新歌
+  const PERSONALIZED_FEED_FILE = './personalized_feed.json';
+  const PERSONALIZED_FEED_REMOTE = 'https://miaomiao6163.github.io/suiting-music/personalized_feed.json';
+  const _personalizedFeedCache = { at: 0, rows: null };
+  function personalizedFeedUrl() {
+    const P = window.SuiTingPlatform || {};
+    if (isPublicWebOrigin()) return PERSONALIZED_FEED_FILE;
+    if (P.isWeb) return PERSONALIZED_FEED_FILE; // 本地网页调试 / 预览服务器
+    return PERSONALIZED_FEED_REMOTE; // 安卓 App 从线上读取最新个性化快照
+  }
+  async function fetchPersonalizedCatalog(force) {
+    if (!force && _personalizedFeedCache.rows && (Date.now() - _personalizedFeedCache.at < 2 * 60 * 1000)) return _personalizedFeedCache.rows;
+    const url = personalizedFeedUrl();
+    const v = Math.floor(Date.now() / 300000);
+    const res = await fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + v, { cache: 'no-store' });
+    if (!res || !res.ok) throw new Error('PERSONALIZED_HTTP_' + (res && res.status));
+    const j = await res.json();
+    const now = Math.floor(Date.now() / 1000);
+    const rows = [];
+    ((j && j.tracks) || []).forEach((t) => {
+      if (!t || !t.id || !t.audioUrl) return;
+      const exp = Number(t.expireAt) || 0;
+      if (exp && exp <= now + 30) return;
+      const sid = String(t.sourceId || t.id);
+      const meta = {
+        qsExpireAt: exp, feedExpireAt: exp, trackId: sid,
+        personalized: true, seedArtist: t.seedArtist || '', reason: t.reason || '',
+        qsStyles: Array.isArray(t.styles) ? t.styles.slice() : []
+      };
+      rows.push({
+        source: 'qishui', sourceId: sid, title: t.title || '未知曲目',
+        artist: t.artist || '未知歌手', album: t.album || '', coverUrl: t.coverUrl || '',
+        duration: Number(t.duration) || 0, audioUrl: t.audioUrl, qualityTag: t.qualityTag || '高音质',
+        preview: false, meta: meta
+      });
+    });
+    _personalizedFeedCache.at = Date.now();
+    _personalizedFeedCache.rows = rows;
+    return rows;
+  }
   const _platformFeedCache = {};
   async function fetchPlatformCatalog(source, force) {
     source = normalizeFeedSource(source);
+    if (source === 'qishui') {
+      try {
+        const rows = await fetchPersonalizedCatalog(force);
+        if (rows && rows.length >= 6) return rows;
+      } catch (_) {}
+    }
     const file = PLATFORM_FEED_FILES[source];
     if (!file) return [];
     const c = _platformFeedCache[source];
@@ -1504,6 +1551,11 @@
     source = normalizeFeedSource(source);
     count = count || 40;
     if (source === 'qishui') {
+      // 优先：按用户汽水歌单生成的个性化发现流（网页与 App 都读同源/线上快照）
+      try {
+        const rows = await fetchPersonalizedCatalog(false);
+        if (rows && rows.length >= 6) return rows;
+      } catch (_) {}
       if (isPublicWebOrigin()) return await fetchPlatformCatalog('qishui');
       return (await fetchQishuiFeed(Math.max(40, count))) || [];
     }
@@ -1752,7 +1804,7 @@
     probeAudioUrl, parseQishuiRouterData, qishuiPlaylistShareDetail, qishuiPlaylistShareFromHtml, qishuiShareTrackToCand,
     // V1.0.3 新增
     searchQishuiVideo, qishuiVideoPlayUrl, qishuiPlaylistDetail, fetchQishuiHotChart, fetchQishuiFeed, fetchQishuiCatalog,
-    fetchPlatformFeed, fetchPlatformCatalog, normalizeFeedSource, fetchNeteaseOfficialFeed, fetchQQHotChart,
+    fetchPlatformFeed, fetchPlatformCatalog, fetchPersonalizedCatalog, normalizeFeedSource, fetchNeteaseOfficialFeed, fetchQQHotChart,
     fetchNeteaseHotChart, fetchQQHotChart, fetchHotChart,
     fetchCommentsForTrack, fetchCommentsForCandidate, fetchNeteaseComments, fetchNeteaseLyric, fetchNeteaseSongDetail,
     // V1.0.7 新增：坏音源文案识别 / 评论图片抽取

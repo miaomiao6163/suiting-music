@@ -28,6 +28,8 @@ UA_OPEN = 'LunaOpenSDK/1.0.10'
 ALT_BASE = 'https://qs.91lx.cn/'
 OPEN_API = 'https://open.douyin.com/api/luna/v1/platform'
 TOKEN_API = 'https://open.qishui.com/api/luna/v1/platform/client/token/get/'
+PERSONALIZED_PLAYLIST_URL = 'https://qishui.douyin.com/s/i46PyMv3/'
+PERSONALIZED_FALLBACK_PLAYLIST_ID = '7294213437088546853'
 
 # style id -> search queries on Qishui (matches POP_STYLE_PROFILES ids in app.js)
 STYLE_QUERIES = [
@@ -174,8 +176,8 @@ def qishui_open_common():
     }
 
 
-def qishui_search_open(q, limit=20):
-    tok = qishui_token()
+def qishui_search_open(q, limit=20, tok=None):
+    tok = tok or qishui_token()
     p = qishui_open_common()
     p.update({'q': q, 'search_type': 'track', 'cursor': '0', 'search_id': str(uuid.uuid4()),
               'from_search_id': '', 'search_method': 'input', 'search_scene': 'main', 'scene_name': 'search'})
@@ -261,7 +263,7 @@ QQ_HEADERS = {
 VKEYS_BASE = 'https://api.vkeys.cn/v2/music/tencent'
 
 
-def write_feed(path, source, tracks, now):
+def write_feed(path, source, tracks, now, extra=None):
     catalog = {
         'generated_at': now,
         'generated_at_iso': datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(),
@@ -270,6 +272,8 @@ def write_feed(path, source, tracks, now):
         'expires_at': min([int(t.get('expireAt') or (now + 3600)) for t in tracks] or [now + 3600]),
         'tracks': tracks,
     }
+    if extra:
+        catalog.update(extra)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -557,11 +561,315 @@ def build_qq(now):
     return tracks
 
 
+
+# ============================================================================
+# V1.0.14：基于用户的汽水「我喜欢的音乐」歌单生成个性化发现流
+# 思路：以歌单中常听歌手为种子，搜索他们未被收藏的歌；再从汽水官方发现流里
+# 按歌单曲风过滤补充新歌。所有歌单内歌曲都会被排除，保证是“发现新歌”。
+# ============================================================================
+STYLE_KEYWORDS = [
+    ('phonk', 5), ('slowed', 4), ('reverb', 3), ('funk', 4), ('montagem', 4),
+    ('remix', 2), ('dj', 2), ('ost', 3), ('anime', 3), ('japanese', 2),
+    ('brazilian', 3), ('game', 3), ('rap', 2), ('r&b', 2), ('rnb', 2),
+    ('eurobeat', 3), ('synthwave', 3), ('hip hop', 2), ('hip-hop', 2),
+    ('city pop', 2), ('rock', 1), ('piano', 1),
+]
+PERSONALIZED_JUNK = re.compile(
+    r'合集|串烧|歌单|盘点|TOP\s*\d+|热歌榜|最火|车载|经典老歌|怀旧|抖音|外网新|'
+    r'高燃版|超燃版|氛围版|氛围感|混音版|加速版|DJ版|DJ混音|Cover|翻唱|伴奏|铃声|'
+    r'片段|试听|纯音乐合集|0\.\dX|Sped Up|Speed Up|Nightcore|慢摇|酒吧|夜店|蹦迪|DJ舞曲|土嗨|硬曲|R&B版', re.I)
+
+
+def _norm_text(s):
+    return re.sub(r'[^0-9a-z\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+', '', str(s or '').casefold())
+
+
+def _base_title(s):
+    x = re.sub(r'[\(（\[【].*?[\)）\]】]', ' ', str(s or ''))
+    x = re.sub(r'\b(live|remix|slowed|reverb|sped\s*up|speed\s*up|version|ver\.?|edit|cover|inst\.?|instrumental)\b', ' ', x, flags=re.I)
+    return _norm_text(x)
+
+
+def _style_score(text):
+    low = str(text or '').casefold()
+    return sum(w for kw, w in STYLE_KEYWORDS if kw in low)
+
+
+def resolve_personalized_playlist_id(url):
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': UA_MOBILE})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            final = r.url or ''
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(final).query)
+        pid = (qs.get('playlist_id') or [''])[0]
+        if pid:
+            return str(pid)
+        m = re.search(r'playlist[_-]?id[=/](\d+)', final)
+        if m:
+            return m.group(1)
+    except Exception:  # noqa: BLE001
+        pass
+    return PERSONALIZED_FALLBACK_PLAYLIST_ID
+
+
+def qishui_playlist_tracks(playlist_id):
+    out = []
+    seen = set()
+    title = ''
+    cursor = '0'
+    for _ in range(12):
+        tok = qishui_token()
+        p = qishui_open_common()
+        p.update({'playlist_id': str(playlist_id), 'owner_id': '', 'count': '100', 'cursor': str(cursor), 'type': '0'})
+        j = http_json(OPEN_API + '/playlist/detail/?' + urllib.parse.urlencode(p), timeout=25,
+                      headers={'User-Agent': UA_OPEN, 'access-token': tok})
+        d = (j or {}).get('data') or {}
+        if not title:
+            title = (((d.get('playlist') or {}).get('base_info') or {}).get('title') or '')
+        for e in d.get('media_entities') or []:
+            tr = (e or {}).get('track_entity') or {}
+            b = tr.get('base_info') or {}
+            rel = tr.get('related_info') or {}
+            tid = str(b.get('id') or '')
+            if not tid or tid in seen:
+                continue
+            seen.add(tid)
+            out.append({
+                'id': tid,
+                'title': clean_title(b.get('name') or ''),
+                'artist': ' / '.join([a.get('name') for a in (rel.get('artist_links') or []) if a and a.get('name')]),
+                'album': (rel.get('album_link') or {}).get('name') or '',
+                'duration': int(round(float(b.get('duration_ms') or 0) / 1000)),
+            })
+        nxt = str(d.get('next_cursor') or '')
+        if not d.get('has_more') or not nxt or nxt == cursor:
+            break
+        cursor = nxt
+        time.sleep(0.2)
+    if not out:
+        # 开放接口失败时回退到分享页 SSR
+        html = http_text('https://music.douyin.com/qishui/share/playlist?playlist_id=' + urllib.parse.quote(str(playlist_id)), timeout=20)
+        m = re.search(r'_ROUTER_DATA\s*=\s*(\{.*?\});', html, re.S)
+        if m:
+            try:
+                data = json.loads(m.group(1))
+                pp = (data.get('loaderData') or {}).get('playlist_page') or {}
+                title = title or (((pp.get('playlistInfo') or {}).get('title')) or '')
+                for it in pp.get('medias') or []:
+                    tr = (((it or {}).get('entity') or {}).get('track') or {})
+                    tid = str(tr.get('id') or '')
+                    if not tid or tid in seen:
+                        continue
+                    seen.add(tid)
+                    out.append({
+                        'id': tid,
+                        'title': clean_title(tr.get('name') or ''),
+                        'artist': ' / '.join([a.get('name') for a in (tr.get('artists') or []) if a and a.get('name')]),
+                        'album': (tr.get('album') or {}).get('name') or '',
+                        'duration': int(round(float(tr.get('duration') or 0) / 1000)),
+                    })
+            except Exception:  # noqa: BLE001
+                pass
+    return title, out
+
+
+def _search_artist_candidates(artist, tok):
+    try:
+        return artist, qishui_search_open(artist, 15, tok=tok)
+    except Exception:  # noqa: BLE001
+        try:
+            return artist, qishui_search_open(artist, 15)
+        except Exception:  # noqa: BLE001
+            return artist, []
+
+
+def build_personalized(now):
+    playlist_url = PERSONALIZED_PLAYLIST_URL
+    playlist_id = resolve_personalized_playlist_id(playlist_url)
+    title, seed = qishui_playlist_tracks(playlist_id)
+    print(f'personalized seed playlist: {title!r} id={playlist_id} tracks={len(seed)}', file=sys.stderr)
+    if len(seed) < 10:
+        raise RuntimeError('playlist seed too small: %s' % len(seed))
+
+    seed_ids = {str(t['id']) for t in seed if t.get('id')}
+    seed_titles = {_norm_text(t.get('title')) for t in seed if _norm_text(t.get('title'))}
+    seed_base_titles = {_base_title(t.get('title')) for t in seed if _base_title(t.get('title'))}
+    first_seen = {}
+    artist_counts = {}
+    for i, t in enumerate(seed):
+        for a in str(t.get('artist') or '').split(' / '):
+            a = a.strip()
+            if not a or a in ('未知歌手', '未知艺术家', 'Various Artists'):
+                continue
+            if a not in first_seen:
+                first_seen[a] = i
+            artist_counts[a] = artist_counts.get(a, 0) + 1
+    ordered = sorted(artist_counts.items(), key=lambda kv: (-kv[1], first_seen.get(kv[0], 9999)))
+    top_artists = [a for a, _ in ordered[:64]]
+    print('personalized top artists:', ', '.join(f'{a}x{artist_counts[a]}' for a in top_artists[:15]), file=sys.stderr)
+
+    def clean_cand(it, artist):
+        tid = str(it.get('id') or '')
+        name = clean_title(it.get('name') or '')
+        if not tid or not name or tid in seed_ids:
+            return None
+        if len(name) > 90 or PERSONALIZED_JUNK.search(name):
+            return None
+        nt = _norm_text(name)
+        if nt in seed_titles or _base_title(name) in seed_base_titles:
+            return None
+        if len(nt) >= 6 and any(len(st) >= 6 and (nt in st or st in nt) for st in seed_titles):
+            return None
+        cand_artist = str(it.get('artist') or '')
+        qa = _norm_text(artist)
+        if not qa or qa not in _norm_text(cand_artist):
+            return None
+        dur = int(it.get('duration') or 0)
+        if dur and (dur < 45 or dur > 720):
+            return None
+        return {
+            'id': tid, 'name': name, 'artist': cand_artist, 'album': it.get('album') or '',
+            'cover': it.get('cover') or '', 'duration': dur,
+            'seedArtist': artist, 'origin': 'artist',
+        }
+
+    try:
+        shared_tok = qishui_token()
+    except Exception:  # noqa: BLE001
+        shared_tok = None
+    artist_map = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        futs = {ex.submit(_search_artist_candidates, a, shared_tok): a for a in top_artists}
+        for fut in concurrent.futures.as_completed(futs):
+            artist, items = fut.result()
+            bucket = []
+            for it in items or []:
+                c = clean_cand(it, artist)
+                if not c:
+                    continue
+                bucket.append(c)
+                if len(bucket) >= 4:
+                    break
+            artist_map[artist] = bucket
+
+    # 按歌手轮换抽取，保证口味均衡；歌单里的常听歌手优先
+    ordered_cands = []
+    seen_c = set()
+    max_bucket = max([len(v) for v in artist_map.values()] or [0])
+    for rnd in range(max_bucket):
+        for artist in top_artists:
+            bucket = artist_map.get(artist) or []
+            if rnd < len(bucket):
+                c = bucket[rnd]
+                if c['id'] not in seen_c:
+                    seen_c.add(c['id'])
+                    ordered_cands.append(c)
+    artist_cand_count = len(ordered_cands)
+
+    # 汽水官方发现流里，按歌单曲风命中的新歌作为补充
+    feed_cands = []
+    try:
+        for _ in range(3):
+            for it in qishui_feed_open(20):
+                tid = str(it.get('id') or '')
+                name = clean_title(it.get('name') or '')
+                if not tid or not name or tid in seed_ids or tid in seen_c:
+                    continue
+                if len(name) > 90 or PERSONALIZED_JUNK.search(name):
+                    continue
+                if _norm_text(name) in seed_titles or _base_title(name) in seed_base_titles:
+                    continue
+                dur = int(it.get('duration') or 0)
+                if dur and (dur < 45 or dur > 720):
+                    continue
+                sc = _style_score(name + ' ' + str(it.get('artist') or ''))
+                if sc < 3:
+                    continue
+                seen_c.add(tid)
+                feed_cands.append({
+                    'id': tid, 'name': name, 'artist': it.get('artist') or '未知歌手', 'album': it.get('album') or '',
+                    'cover': it.get('cover') or '', 'duration': dur, 'origin': 'feed', 'styleScore': sc,
+                })
+            time.sleep(0.3)
+    except Exception as e:  # noqa: BLE001
+        print('personalized feed supplement failed:', e, file=sys.stderr)
+    feed_cands.sort(key=lambda x: -x.get('styleScore', 0))
+    feed_cands = feed_cands[:16]
+    ordered_cands.extend(feed_cands)
+    # 最多解析 150 首
+    ordered_cands = ordered_cands[:260]
+    print(f'personalized candidates: artist={artist_cand_count} feed={len(feed_cands)} total={len(ordered_cands)}; resolving...', file=sys.stderr)
+
+    def resolve_fast(tid):
+        try:
+            r0 = alt_track(tid)
+            return r0 if (r0 and r0.get('url')) else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    resolved = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        futs = {ex.submit(resolve_fast, c['id']): c['id'] for c in ordered_cands}
+        for fut in concurrent.futures.as_completed(futs):
+            tid = futs[fut]
+            try:
+                r = fut.result()
+            except Exception:  # noqa: BLE001
+                r = None
+            if r and r.get('url'):
+                resolved[tid] = r
+
+    tracks = []
+    for c in ordered_cands:
+        r = resolved.get(c['id'])
+        if not r:
+            continue
+        dur = int(r.get('duration') or c.get('duration') or 0)
+        if dur < 45:
+            continue
+        is_artist = c.get('origin') == 'artist'
+        reason = ('因为你喜欢 ' + c['seedArtist']) if is_artist else '汽水官方推荐 · 符合你的曲风'
+        tracks.append({
+            'id': c['id'],
+            'source': 'qishui',
+            'sourceId': c['id'],
+            'title': clean_title(r.get('title')) or c['name'],
+            'artist': c.get('artist') or r.get('artist') or '未知歌手',
+            'album': c.get('album') or '',
+            'coverUrl': c.get('cover') or r.get('coverUrl') or '',
+            'duration': dur,
+            'audioUrl': r['url'],
+            'qualityTag': '高音质',
+            'styles': ['personalized', 'similar_artist' if is_artist else 'style_match'],
+            'reason': reason,
+            'seedArtist': c.get('seedArtist') or '',
+            'expireAt': expire_from_url(r['url'], now),
+        })
+        if len(tracks) >= 120:
+            break
+    if len(tracks) < 12:
+        raise RuntimeError('personalized resolved tracks too few: %s' % len(tracks))
+    extra = {
+        'mode': 'personalized',
+        'based_on': {
+            'playlist_title': title,
+            'playlist_id': playlist_id,
+            'playlist_url': playlist_url,
+            'seed_track_count': len(seed),
+            'excluded_seed_count': len(seed),
+        },
+        'algorithm': '以你的汽水喜欢歌单为种子：同歌手未收藏新歌 + 汽水官方发现流中符合你曲风的歌曲，已排除歌单内全部歌曲',
+    }
+    write_feed(OUT.parent / 'personalized_feed.json', 'qishui', tracks, now, extra=extra)
+    return tracks
+
+
 def main():
     now = int(time.time())
     ok = 0
     for name, path, fn in [
         ('qishui', OUT.parent / 'qishui_catalog.json', build_qishui),
+        ('personalized', OUT.parent / 'personalized_feed.json', build_personalized),
         ('netease', OUT.parent / 'netease_feed.json', build_netease),
         ('qq', OUT.parent / 'qq_feed.json', build_qq),
     ]:

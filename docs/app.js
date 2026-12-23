@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.13 · app.js（默认模式绑定所选平台官方推荐流）
+   随听音乐 V1.0.14 · app.js（默认模式：按汽水喜欢歌单生成个性化发现流 + 电脑端宽屏适配）
    - 随听：抖音式上下滑刷歌（默认「流行」+ 打游戏 / 动感健身 / 日语），
      音源比例 70% 汽水 → 20% 网易云 → 10% 其它，按常听平台自适应；
      混入汽水视频卡（横屏播放 + 旋转动画）
@@ -15,8 +15,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.11：当前版本 & 更新检测（优先 Pages latest.json 的百度网盘下载链接，GitHub API 兜底）
-  const APP_VERSION = '1.0.13';
-  const APP_VERSION_CODE = 13;
+  const APP_VERSION = '1.0.14';
+  const APP_VERSION_CODE = 14;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -193,10 +193,14 @@
 
   // V1.0.11：从「我的喜欢」/最近播放学习风格，并把这些风格的新歌关键词优先用于默认模式
   const FEED_SOURCE_OPTIONS = [
-    { id: 'qishui', name: '汽水音乐', desc: '默认 · 汽水音乐官方发现页推荐流' },
+    { id: 'qishui', name: '汽水音乐', desc: '默认 · 基于你的汽水「我喜欢的音乐」生成个性化发现流（只推相似新歌）' },
     { id: 'netease', name: '网易云音乐', desc: '网易云音乐官方新歌推荐' },
     { id: 'qq', name: 'QQ音乐', desc: 'QQ音乐官方热歌榜 / 新歌榜' }
   ];
+  function feedSourceSubText(opt) {
+    if (!opt) return '';
+    return opt.id === 'qishui' ? '当前：汽水音乐 · 个性化发现（按你的歌单）' : ('当前：' + opt.name + ' · 官方推荐流');
+  }
   function feedSourceOption(id) {
     const safe = (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(id) : (String(id || 'qishui') === 'netease' || String(id || 'qishui') === 'qq' ? String(id) : 'qishui');
     return FEED_SOURCE_OPTIONS.find((x) => x.id === safe) || FEED_SOURCE_OPTIONS[0];
@@ -432,7 +436,7 @@
   function persistNow() {
     try {
       const data = {
-        v: 113,
+        v: 114,
         view: state.view,
         feedMode: state.feedMode,
         feedPools: state.feedPools,
@@ -510,6 +514,13 @@
       if (Array.isArray(raw.blocked)) state.blocked = raw.blocked.filter(Boolean);
       if (raw.taste && typeof raw.taste === 'object') state.taste = { artists: raw.taste.artists || {}, titles: raw.taste.titles || {}, sourcePlays: raw.taste.sourcePlays || {} };
       if (Number(raw.v) < 113) {
+        state.feedPools.pop = [];
+        state.feedIndex.pop = 0;
+        state.feedPoolAt.pop = 0;
+        state.feedUsedKws.pop = [];
+      }
+      if (Number(raw.v) < 114) {
+        // V1.0.14：默认模式升级为按汽水歌单生成的个性化发现流，清掉旧版本缓存的默认池
         state.feedPools.pop = [];
         state.feedIndex.pop = 0;
         state.feedPoolAt.pop = 0;
@@ -1701,11 +1712,11 @@
         kwsUse = fk.length ? fk : kws.slice(0, 2);
       }
 
-      // V1.0.13：默认模式完全绑定设置里选中的平台官方推荐流，不再混用自建曲库
+      // V1.0.14：默认模式优先读取按「我的汽水喜欢歌单」生成的个性化发现流；其他平台仍走官方推荐流
       if (mode === 'pop') {
         const src = S.normalizeFeedSource(state.settings && state.settings.feedPlatform);
         const srcLabel = S.SOURCE_LABELS[src] || '官方';
-        state._feedLoadingText = '正在加载「' + srcLabel + '」官方推荐…';
+        state._feedLoadingText = src === 'qishui' ? '正在按你的歌单发现相似新歌…' : ('正在加载「' + srcLabel + '」官方推荐…');
         updateFeedLoadingUI();
         let rows = [];
         try { rows = await withSoftTimeout(S.fetchPlatformFeed(src, 48), 7000); } catch (_) { rows = []; }
@@ -3242,7 +3253,7 @@
     if (el.settings_bg_note) el.settings_bg_note.textContent = (state.settings && state.settings.likesBg) ? '当前：已使用自定义背景图（覆盖整个 App）' : '当前：默认背景';
     if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 优先读取线上更新源（支持网盘 / Release 直链）';
     const opt = feedSourceOption(state.settings && state.settings.feedPlatform);
-    if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = '当前：' + opt.name + ' · 官方推荐流';
+    if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
     openModal('modal-settings');
   }
   function openFeedSourceModal() {
@@ -3264,9 +3275,9 @@
     state.feedPoolAt.pop = 0;
     state.feedUsedKws.pop = [];
     schedulePersist();
-    if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = '当前：' + opt.name + ' · 官方推荐流';
+    if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
     closeModal('modal-feed-source');
-    toast('默认模式已切换为「' + opt.name + '」官方推荐');
+    toast(opt.id === 'qishui' ? '默认模式已切换为「汽水音乐」个性化发现' : ('默认模式已切换为「' + opt.name + '」官方推荐'));
     if (state.feedMode === 'pop') loadFeedBatch('pop', { refresh: true, autoplay: true });
   }
   function onLikesBgPicked(e) {
