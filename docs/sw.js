@@ -1,11 +1,11 @@
-/* 随听音乐 V1.1.5 · Service Worker：App 壳秒开缓存 + 背景高清图全量预缓存 + 页面网络优先 350ms 兜底回缓存 */
-const CACHE = 'suiting-shell-v135-1';
+/* 随听音乐 V1.1.6 · Service Worker：App 壳秒开缓存 + 背景高清图全量预缓存 + 页面网络优先 350ms 兜底回缓存 */
+const CACHE = 'suiting-shell-v136-1';
 const SHELL = [
-  './', './index.html', './style.css?v=135', './platform.js?v=135',
-  './sources.js?v=135', './localmedia.js?v=135', './app.js?v=135', './manifest.webmanifest',
+  './', './index.html', './style.css?v=136', './platform.js?v=136',
+  './sources.js?v=136', './localmedia.js?v=136', './app.js?v=136', './manifest.webmanifest',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
-  './bg/red.webp?v=135', './bg/miku.webp?v=135', './bg/star.webp?v=135',
-  './bg/thumb/red.webp?v=135', './bg/thumb/miku.webp?v=135', './bg/thumb/star.webp?v=135'
+  './bg/red.webp?v=136', './bg/miku.webp?v=136', './bg/star.webp?v=136',
+  './bg/thumb/red.webp?v=136', './bg/thumb/miku.webp?v=136', './bg/thumb/star.webp?v=136'
 ];
 
 self.addEventListener('install', (e) => {

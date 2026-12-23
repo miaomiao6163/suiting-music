@@ -1575,3 +1575,25 @@ body.has-app-bg .mine-scroll .pl-empty {
 body.has-app-bg .mine-scroll .tr-empty-tip { padding: 16px 14px; }
 body.has-app-bg .mine-scroll .section-head .link-btn { color: rgba(255,255,255,.82); text-shadow: 0 1px 6px rgba(0,0,0,.75); }
 body.has-app-bg .mine-foot { color: rgba(255,255,255,.62); text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+
+/* V1.1.6：更新弹窗增加「浏览器下载」整行按钮 */
+.update-btns { flex-wrap: wrap; }
+.update-btns #update-browser { flex: 1 1 100%; order: 3; }
+
+/* V1.1.6：移动端网页版只允许竖屏，横屏时显示遮罩提示 */
+@media (orientation: landscape) and (pointer: coarse) {
+  body::after {
+    content: "请竖屏使用\A随听音乐";
+    white-space: pre-line;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: block;
+    background: #07070b;
+    color: #fff;
+    font: 700 20px/2 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    text-align: center;
+    padding-top: 38vh;
+    letter-spacing: 1px;
+  }
+}

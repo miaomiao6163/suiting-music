@@ -1,5 +1,30 @@
 # 更新日志
 
+## V1.1.6 — 2026-12-23
+
+（versionCode 10106）
+
+**应用内更新修复（方案 A+B）**
+- 方案 A：`latest.json` 的主下载地址 `download_url` 切到国内可直连的 GitHub 镜像（`gh-proxy.com` 加速的 Release 直链），旧版 V1.1.4 重新检查更新即可直接下载安装
+- 方案 B：V1.1.6 更新器新增多线路自动换源——主线路失败或 14 秒无响应/30 秒无进度时，依次切换 ghproxy.net、jsDelivr（gcore/fastly/cdn）、GitHub Release、GitHub Pages 备用线路
+- 所有应用内线路都失败时，自动调用系统浏览器打开主下载链接兜底；更新弹窗新增「浏览器下载」按钮，随时可手动改用系统浏览器下载
+- 兼容当前原生层（无 startFastUpdate）：通过 `downloadApk` + 状态轮询实现顺序换源，不改动已验证稳定的 V1.0.16 MainActivity
+
+**彻底移除横屏播放（App + 网页版）**
+- App 与网页版均不再有横屏旋转按钮、旋转舞台、横屏锁定样式或相关逻辑
+- 安卓 Manifest 固定 `screenOrientation=1`（portrait）；移动端网页版横屏时显示「请竖屏使用 随听音乐」遮罩，只能竖屏观看
+- 保留电脑端宽屏布局，不影响电脑浏览器使用
+
+**保留能力**
+- 保留 V1.1.5 严格同曲多源补全（试听 30/60 秒自动找严格匹配完整版，拒绝翻唱/伴奏/Live/DJ/无关歌曲）
+- 保留 V1.0.16 稳定启动基线与下载完成广播修复
+
+**校验**
+- APK：`随听音乐_V1.1.6.apk`（6,784,838 字节，sha256 `e8e7a82afa45e864b78cf23a0fa94fe87c6d92b2561eb178ccba8342e515ec8f`）
+- Manifest：versionCode 10106 / versionName 1.1.6 / MainActivity `screenOrientation=1`
+- 更新器模拟测试：主线路失败依次切换到 6 条不同线路；全部失败自动调用 `openExternal` 打开系统浏览器；手动「浏览器下载」按钮可用
+- 前端静态检查：无 `fc-rotate-btn` / `data-feed-rotate` / `setFeedLandscape` / `landscape-lock` 残留；移动端横屏遮罩样式存在
+
 ## V1.1.5 — 2026-12-23
 
 （versionCode 10105）

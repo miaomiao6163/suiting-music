@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.1.5 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.1.6 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.1.5';
-  const APP_VERSION_CODE = 10105;
+  const APP_VERSION = '1.1.6';
+  const APP_VERSION_CODE = 10106;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -390,7 +390,7 @@
       'pd-search-bar', 'pd-search-input', 'pd-search-clear', 'pd-sort-line', 'pd-sort-label', 'pd-sort-reset',
       'pd-batch-head', 'pd-sel-all', 'pd-sel-all-box', 'pd-sel-all-txt', 'pd-sel-count', 'pd-batch-done',
       'pd-batch-foot', 'modal-pd-sort', 'pd-sort-options', 'modal-batch-addto', 'batch-addto-list',
-      'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go', 'update-later',
+      'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go', 'update-later', 'update-browser',
       'update-progress', 'update-progress-text', 'update-progress-pct', 'update-progress-fill', 'update-progress-sub',
       'settings-check-update', 'settings-version-sub',
       // V1.0.16
@@ -1260,7 +1260,7 @@
       if (p && p.catch) p.catch(() => { state.isPlaying = false; updateTransportUI(); syncFeedVideoOverlay(); });
     } catch (_) {}
   }
-  // V1.1.5：已彻底移除横屏播放 / 旋转舞台功能，视频音乐统一只按竖屏显示。
+  // V1.1.6：已彻底移除横屏播放 / 旋转舞台功能，视频音乐统一只按竖屏显示。
 
   // =========================================================================
   // 7. 歌词
@@ -3340,9 +3340,9 @@
   // V1.1.4：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
   // 优先使用 WebP 高清图（1080×1920），旧浏览器回退 JPEG；三张在启动时一起预编码解码，切换时直接出图不闪不糊
   const BG_PRESET_URLS = {
-    red: { webp: 'bg/red.webp?v=135', jpg: 'bg/red.jpg?v=120' },
-    miku: { webp: 'bg/miku.webp?v=135', jpg: 'bg/miku.jpg?v=120' },
-    star: { webp: 'bg/star.webp?v=135', jpg: 'bg/star.jpg?v=120' }
+    red: { webp: 'bg/red.webp?v=136', jpg: 'bg/red.jpg?v=120' },
+    miku: { webp: 'bg/miku.webp?v=136', jpg: 'bg/miku.jpg?v=120' },
+    star: { webp: 'bg/star.webp?v=136', jpg: 'bg/star.jpg?v=120' }
   };
   const BG_PRESET_NAMES = { red: '绯红（默认）', miku: '初音未来', star: '星空', system: '系统默认' };
   let _bgWebpSupport = null;
@@ -3586,7 +3586,7 @@
   // V1.0.18：应用内高速下载（原生多源多线程 + 前台服务后台下载 + 通知栏进度/速度 + 悬浮条 + 设置·我的下载）
   const UPDATE_META_KEY = 'suiting-update-dl-meta';
   let _updatePollTimer = 0;
-  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '' };
+  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '', mirrorList: [], mirrorIndex: 0, attemptAt: 0, lastProgressAt: 0, browserFallbackOpened: false };
   function stopUpdatePolling() {
     if (_updatePollTimer) { clearInterval(_updatePollTimer); _updatePollTimer = 0; }
   }
@@ -3639,7 +3639,12 @@
     const pct = Math.max(0, Math.min(100, Number(d.pct) || 0));
     const sizeTxt = d.total > 0 ? (fmtUpdateMB(d.downloaded) + ' / ' + fmtUpdateMB(d.total) + ' MB') : (d.downloaded > 0 ? (fmtUpdateMB(d.downloaded) + ' MB') : '');
     const speedTxt = d.active && d.speed > 0 ? fmtUpdateSpeed(d.speed) : '';
-    const lineTxt = d.active && d.mirrors > 0 ? (d.mirrors + ' 线路加速') : '';
+    const mList = Array.isArray(d.mirrorList) ? d.mirrorList : [];
+    const lineTxt = d.active && d.mirrors > 0
+      ? (d.engine === 'legacy' && mList.length > 1
+        ? ('线路 ' + (Math.min(Number(d.mirrorIndex) || 0, mList.length - 1) + 1) + '/' + mList.length)
+        : (d.mirrors + ' 线路加速'))
+      : '';
     const subText = d.active ? ([sizeTxt, speedTxt, lineTxt].filter(Boolean).join(' · ') || '正在连接最快下载线路…') : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? (d.error || '请检查网络后重试') : ''));
     const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : ((d.status === 1 || d.status === 0) ? '正在连接最快线路…' : ('正在高速下载 V' + (d.tag || ''))));
     const showProgress = hasTask && (d.active || d.ready || d.failed);
@@ -3661,7 +3666,9 @@
       if (el.update_status) {
         el.update_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
         el.update_status.textContent = d.active
-          ? '16 线程多线路高速下载中；点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
+          ? (d.engine === 'fast'
+            ? '16 线程多线路高速下载中；点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
+            : '应用内下载中，线路不通会自动切换备用线路；也可以点「浏览器下载」直接交给系统浏览器下载。')
           : (d.ready ? '新版本已下载完成，覆盖安装即可，数据不丢。' : ('应用内下载失败：' + (d.error || '请检查网络后重试')));
       }
     }
@@ -3721,7 +3728,7 @@
     const downloaded = Math.max(0, Number(st.downloaded || 0) || 0);
     const total = Number(st.total || 0) || 0;
     if (status === 0) {
-      if (_updateDl.active && Date.now() - _updateDl.startedAt > 12000) {
+      if (_updateDl.engine !== 'legacy' && _updateDl.active && Date.now() - _updateDl.startedAt > 12000) {
         _updateDl.active = false; _updateDl.failed = true; stopUpdatePolling(); renderUpdateUI();
       }
       return true;
@@ -3747,6 +3754,7 @@
       }
       _updateDl.lastBytes = downloaded;
       _updateDl.lastAt = now;
+      _updateDl.lastProgressAt = now;
     } else if (status === 1) {
       _updateDl.speed = nativeSpeed || 0;
     } else if (status === 4) {
@@ -3763,6 +3771,13 @@
         setTimeout(() => { try { requestNativeInstall(); } catch (_) {} }, 450);
       }
     } else if (status === 16) {
+      if (_updateDl.engine === 'legacy' && _updateDl.active) {
+        if (!_updateDl._switching) {
+          _updateDl._switching = true;
+          try { advanceLegacyMirror('当前线路不可用'); } finally { _updateDl._switching = false; }
+        }
+        return true;
+      }
       _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true; _updateDl.speed = 0; stopUpdatePolling();
     } else if (status === 1 || status === 2 || status === 4) {
       _updateDl.active = true; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = false;
@@ -3775,7 +3790,20 @@
   function refreshUpdateProgressFromNative() {
     const st = getUpdateNativeState();
     if (!st) { renderUpdateUI(); return false; }
-    return applyNativeState(st);
+    const ok = applyNativeState(st);
+    if (_updateDl.active && _updateDl.engine === 'legacy' && !_updateDl._switching) {
+      const status = Number(st.status || 0);
+      const downloaded = Math.max(0, Number(st.downloaded || 0) || 0);
+      const now = Date.now();
+      const base = _updateDl.lastProgressAt || _updateDl.attemptAt || _updateDl.startedAt || now;
+      const elapsed = now - base;
+      const waitingFirstByte = (status === 0 || status === 1) && downloaded === 0;
+      if ((waitingFirstByte && elapsed > 14000) || (!waitingFirstByte && elapsed > 30000)) {
+        _updateDl._switching = true;
+        try { advanceLegacyMirror(waitingFirstByte ? '连接超时' : '下载卡住'); } finally { _updateDl._switching = false; }
+      }
+    }
+    return ok;
   }
   function startUpdateProgressPolling() {
     stopUpdatePolling();
@@ -3799,7 +3827,10 @@
       downloaded: (status === 8 && total > 0) ? total : downloaded,
       total: total,
       pct: status === 8 ? 100 : (total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / total))) : 0),
-      status: status, installRequested: status === 8
+      status: status, installRequested: status === 8,
+      mirrorList: Array.isArray(meta.mirrors) ? meta.mirrors.slice() : [],
+      mirrorIndex: Number(meta.mirrorIndex || 0) || 0,
+      attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false
     };
     renderUpdateUI();
     if (_updateDl.active) startUpdateProgressPolling();
@@ -3843,6 +3874,60 @@
     }
     return list;
   }
+  function openUpdateInBrowser(auto) {
+    const meta = loadUpdateMeta() || {};
+    const rel = _latestRelease || {};
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
+    let url = String(meta.url || (meta.mirrors && meta.mirrors[0]) || rel.download_url || (apk && (apk.browser_download_url || apk.url)) || rel.html_url || UPDATE_PAGE_URL || '');
+    if (!/^https?:\/\//i.test(url)) { toast('没有可用的下载链接，请稍后重试'); return false; }
+    try {
+      if (window.AndroidNative && typeof window.AndroidNative.openExternal === 'function') {
+        window.AndroidNative.openExternal(url);
+        toast(auto ? '应用内线路都连不上，已改用系统浏览器下载' : '已打开系统浏览器下载');
+        return true;
+      }
+    } catch (_) {}
+    try { window.open(url, '_blank', 'noopener'); return true; } catch (_) {}
+    try { if (window.AndroidNative && typeof window.AndroidNative.copyText === 'function') window.AndroidNative.copyText(url); } catch (_) {}
+    toast('请把下载链接粘贴到浏览器打开：' + url);
+    return false;
+  }
+  function advanceLegacyMirror(reason) {
+    if (!window.AndroidNative || typeof window.AndroidNative.downloadApk !== 'function') return false;
+    const meta = loadUpdateMeta() || {};
+    const list = (Array.isArray(meta.mirrors) && meta.mirrors.length) ? meta.mirrors.slice() : ((Array.isArray(_updateDl.mirrorList) && _updateDl.mirrorList.length) ? _updateDl.mirrorList.slice() : []);
+    let idx = Number(meta.mirrorIndex || _updateDl.mirrorIndex || 0);
+    if (!(idx >= 0)) idx = 0;
+    if (idx + 1 < list.length) {
+      idx += 1;
+      meta.mirrors = list; meta.mirrorIndex = idx;
+      saveUpdateMeta(meta);
+      _updateDl.mirrorIndex = idx;
+      _updateDl.mirrorList = list;
+      _updateDl.mirrors = list.length;
+      _updateDl.url = list[idx];
+      _updateDl.active = true; _updateDl.failed = false; _updateDl.ready = false; _updateDl.complete = false;
+      _updateDl.status = 1; _updateDl.downloaded = 0; _updateDl.pct = 0; _updateDl.speed = 0;
+      _updateDl.lastBytes = 0; _updateDl.lastAt = 0; _updateDl.attemptAt = Date.now(); _updateDl.lastProgressAt = 0; _updateDl.error = '';
+      try {
+        window.AndroidNative.downloadApk(list[idx], meta.apkName || _updateDl.apkName);
+      } catch (_) {
+        _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败';
+      }
+      renderUpdateUI();
+      return true;
+    }
+    _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true; _updateDl.speed = 0;
+    _updateDl.error = (reason && reason !== '当前线路不可用') ? reason : '所有下载线路均失败';
+    stopUpdatePolling();
+    renderUpdateUI();
+    if (!_updateDl.browserFallbackOpened) {
+      _updateDl.browserFallbackOpened = true;
+      setTimeout(() => { try { if (_updateDl.failed && !_updateDl.ready) openUpdateInBrowser(true); } catch (_) {} }, 600);
+    }
+    return false;
+  }
   function startInAppUpdateDownload(url, apkName, tag, extra) {
     const canFast = window.AndroidNative && typeof window.AndroidNative.startFastUpdate === 'function';
     const canLegacy = window.AndroidNative && typeof window.AndroidNative.downloadApk === 'function';
@@ -3851,14 +3936,18 @@
     stopUpdatePolling();
     const rel = _latestRelease || {};
     const finalName = String(apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk'));
-    const mirrors = buildUpdateMirrors(tag, finalName, extra);
+    const rawMirrors = buildUpdateMirrors(tag, finalName, extra);
     const primary = String(url);
-    if (!mirrors.includes(primary)) mirrors.push(primary);
+    // V1.1.6：主线路优先，其次备用线路；旧原生层按顺序自动换源
+    const mirrors = [];
+    const addMirror = (u) => { u = String(u || '').trim(); if (/^https?:\/\//i.test(u) && !mirrors.includes(u)) mirrors.push(u); };
+    addMirror(primary);
+    rawMirrors.forEach(addMirror);
     const expectedSha = String((extra && extra.sha256) || rel.sha256 || (rel.assets && rel.assets[0] && rel.assets[0].sha256) || '');
     const expectedSize = String((extra && extra.size) || rel.size || (rel.assets && rel.assets[0] && rel.assets[0].size) || '');
-    const meta = { url: primary, apkName: finalName, tag: String(tag || ''), mirrors, sha256: expectedSha, size: expectedSize };
+    const meta = { url: primary, apkName: finalName, tag: String(tag || ''), mirrors, mirrorIndex: 0, sha256: expectedSha, size: expectedSize };
     saveUpdateMeta(meta);
-    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: canFast ? 'fast' : 'legacy', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: 1, installRequested: false };
+    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: mirrors.length, engine: canFast ? 'fast' : 'legacy', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: 1, installRequested: false, mirrorList: mirrors.slice(), mirrorIndex: 0, attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false };
     renderUpdateUI();
     try {
       if (canFast) window.AndroidNative.startFastUpdate(meta.url, meta.apkName, mirrors.join('\n'), expectedSha, expectedSize);
@@ -3876,6 +3965,7 @@
     let tag = String(meta.tag || '');
     let apkName = String(meta.apkName || '');
     let extra = { mirrors: meta.mirrors, sha256: meta.sha256, size: meta.size };
+    if (meta.mirrorIndex) { try { meta.mirrorIndex = 0; saveUpdateMeta(meta); } catch (_) {} }
     const rel = _latestRelease;
     if ((!url || !/\.apk(\?|$)/i.test(url)) && rel) {
       const assets = Array.isArray(rel.assets) ? rel.assets : [];
@@ -3922,7 +4012,7 @@
       if (el.update_later) el.update_later.textContent = '下次更新';
       if (el.update_status) {
         const P = window.SuiTingPlatform || {};
-        let tip = '点「现在更新」会用 16 线程 + 多条高速线路在软件内直接下载，实时显示进度条、速度和线路数；下载中点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能查看进度，下载完成自动弹出安装器。点「下次更新」下次打开软件会再提醒。';
+        let tip = '点「现在更新」会优先走国内可直连线路在软件内下载，失败自动切换备用线路；全部线路失败会自动打开系统浏览器下载，也可以随时点「浏览器下载」。下载中点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能查看进度，下载完成自动弹出安装器。点「下次更新」下次打开软件会再提醒。';
         if (P.isWeb) tip = '网页版：打开即最新，不提示更新。';
         else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
         el.update_status.textContent = tip;
@@ -5385,6 +5475,7 @@
     if (el.settings_my_downloads) el.settings_my_downloads.addEventListener('click', () => { closeModal('modal-settings'); openMyDownloadsModal(); });
     if (el.settings_check_update) el.settings_check_update.addEventListener('click', () => { checkForUpdate(true); });
     if (el.update_go) el.update_go.addEventListener('click', doUpdateNow);
+    if (el.update_browser) el.update_browser.addEventListener('click', () => openUpdateInBrowser(false));
     if (el.dl_action) el.dl_action.addEventListener('click', doMyDownloadAction);
     if (el.dl_floating) el.dl_floating.addEventListener('click', openMyDownloadsModal);
     if (el.update_later) el.update_later.addEventListener('click', () => {
