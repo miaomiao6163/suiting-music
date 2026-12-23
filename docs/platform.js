@@ -31,6 +31,8 @@
   var _proxyP = null;
   function detectProxy() {
     if (!ST.isWeb || !origFetch || !/^https?:$/.test(location.protocol)) return Promise.resolve(false);
+    // GitHub Pages 静态站没有同源代理，直接跳过 ping，省掉首屏等待
+    if (/\.github\.io$/i.test(location.hostname || '')) return Promise.resolve(false);
     if (_proxyP) return _proxyP;
     _proxyP = new Promise(function (resolve) {
       var done = false;
