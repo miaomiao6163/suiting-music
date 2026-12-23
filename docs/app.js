@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.1.6 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.1.7 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.1.6';
-  const APP_VERSION_CODE = 10106;
+  const APP_VERSION = '1.1.7';
+  const APP_VERSION_CODE = 10107;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -27,6 +27,12 @@
   const $ = (id) => document.getElementById(id);
   const STORE_KEY = 'suiting-music-v102';
   const LEGACY_KEY = 'noir-luxe-ios27-v5';
+  // V1.1.7：用户核心数据独立备份（我的喜欢 / 歌单 / 历史 / 设置）
+  // 覆盖安装新版本后即使主存储丢失或 localStorage 配额写满，也能自动恢复
+  const CORE_KEY = 'suiting-user-core-v117';
+  let _lastCoreJson = '';
+  let _idbCore = null;
+  let _idbOpening = null;
   const GD_BASE = 'https://music-api.gdstudio.xyz/api.php';
   const METING_BASE = 'https://api.injahow.cn/meting/';
   const MODE_POOL_MAX = 140;
@@ -365,7 +371,7 @@
       'btn-import', 'btn-create-pl', 'mine-likes', 'likes-count', 'playlist-grid', 'playlist-count', 'clear-history-btn',
       'recent-list', 'local-file-input', 'local-list', 'mine-quality-btn', 'mini-player', 'mini-progress-fill',
       'mini-open', 'mini-cover', 'mini-title', 'mini-artist', 'mini-play', 'mini-next', 'dock',
-      'player', 'player-bg', 'player-body', 'player-close', 'player-top-title', 'player-top-artist', 'player-like',
+      'player', 'player-bg', 'player-body', 'player-close', 'player-top-title', 'player-top-artist', 'player-like', 'player-stage',
       'player-cover-wrap', 'player-cover', 'player-source-badge', 'player-quality-badge', 'player-lyrics',
       'time-current', 'time-total', 'seek-bar', 'seek-fill', 'seek-thumb', 'player-mode', 'player-prev',
       'player-play', 'player-next', 'player-quality-btn',
@@ -375,6 +381,7 @@
       'modal-addto', 'addto-list', 'addto-new',
       'modal-quality', 'quality-options', 'modal-pdmore', 'pdmore-title', 'pdmore-rename', 'pdmore-delete',
       'toast', 'splash', 'btn-settings', 'modal-settings', 'settings-bg-pick', 'settings-bg-reset', 'settings-bg-note', 'settings-bg-file', 'settings-bg-presets',
+      'settings-lyric-stage', 'settings-lyric-theme-sub', 'settings-float-lyric', 'settings-float-lyric-state', 'settings-float-lyric-sub',
       'modal-comments', 'comments-title', 'comments-list', 'modal-share', 'share-title', 'share-copy', 'share-wechat', 'share-qq',
       'player-comments', 'player-more',
       'modal-more', 'more-title', 'more-addto', 'more-ringtone', 'more-mode', 'more-mode-val', 'more-speed', 'more-speed-val',
@@ -415,6 +422,189 @@
     clearTimeout(persistTimer);
     persistTimer = setTimeout(persistNow, 500);
   }
+  function slimTrackForCore(t) {
+    if (!t || t.isLocal) return null;
+    const cands = (t.candidates || []).slice(0, 3).map((c) => ({
+      source: c.source, sourceId: c.sourceId, title: c.title, artist: c.artist, album: c.album || '',
+      coverUrl: c.coverUrl || '', duration: c.duration || 0, meta: c.meta || {},
+      audioUrl: c.audioUrl || '', qualityTag: c.qualityTag || '', preview: !!c.preview
+    }));
+    return {
+      id: t.id, title: t.title, artist: t.artist, subtitle: t.subtitle || '',
+      coverUrl: t.coverUrl || '', duration: t.duration || 0,
+      source: t.source, sourceName: t.sourceName, isRemote: true,
+      candidates: cands, activeCandidateIndex: t.activeCandidateIndex || 0,
+      qualityTag: t.qualityTag || '', preview: !!t.preview,
+      isVideo: !!t.isVideo, videoUrl: t.videoUrl || '',
+      audioUrl: t.audioUrl || '', _qualityWant: t._qualityWant || '', _resolvedAt: t._resolvedAt || 0
+    };
+  }
+  function buildUserCore() {
+    const ids = new Set();
+    (state.favorites || []).forEach((id) => ids.add(id));
+    (state.playlists || []).forEach((pl) => (pl.trackIds || []).forEach((id) => ids.add(id)));
+    (state.queue || []).slice(0, 80).forEach((id) => ids.add(id));
+    if (state.currentTrackId) ids.add(state.currentTrackId);
+    const remote = {};
+    ids.forEach((id) => {
+      const t = state.remote && state.remote[id];
+      if (t && !t.isLocal) { const slim = slimTrackForCore(t); if (slim) remote[id] = slim; }
+    });
+    return {
+      v: 1,
+      at: Date.now(),
+      favorites: (state.favorites || []).slice(),
+      favAt: state.favAt || {},
+      playlists: (state.playlists || []).map((pl) => ({ id: pl.id, name: pl.name, trackIds: (pl.trackIds || []).slice(), createdAt: pl.createdAt || 0 })),
+      history: (state.history || []).slice(0, 60),
+      queue: (state.queue || []).slice(0, 80),
+      queueIndex: state.queueIndex,
+      currentTrackId: state.currentTrackId || null,
+      currentTime: state.currentTime || 0,
+      settings: state.settings ? { likesBg: state.settings.likesBg, speed: state.settings.speed, feedPlatform: state.settings.feedPlatform } : null,
+      remote
+    };
+  }
+  function parseCoreJson(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    try { const c = JSON.parse(raw); return c && typeof c === 'object' ? c : null; } catch (_) { return null; }
+  }
+  function readNativeBackup() {
+    try {
+      if (window.AndroidNative && typeof window.AndroidNative.userBackup === 'function') {
+        return parseCoreJson(window.AndroidNative.userBackup('load', ''));
+      }
+    } catch (_) {}
+    return null;
+  }
+  function readCoreBackup() {
+    let local = null;
+    try { local = parseCoreJson(localStorage.getItem(CORE_KEY)); } catch (_) {}
+    const native = readNativeBackup();
+    if (local && native) return (Number(native.at) || 0) > (Number(local.at) || 0) ? native : local;
+    return local || native || _idbCore || null;
+  }
+  function saveUserCore() {
+    try {
+      const core = buildUserCore();
+      const json = JSON.stringify(core);
+      _idbCore = core;
+      if (json !== _lastCoreJson) {
+        _lastCoreJson = json;
+        try { localStorage.setItem(CORE_KEY, json); } catch (_) {
+          // 极端配额不足：只保核心列表，不保曲目详情
+          try { localStorage.setItem(CORE_KEY, JSON.stringify({ v: 1, at: core.at, favorites: core.favorites, favAt: core.favAt, playlists: core.playlists, history: core.history, settings: core.settings, remote: {} })); } catch (_2) {}
+        }
+        try {
+          if (window.AndroidNative && typeof window.AndroidNative.userBackup === 'function') {
+            window.AndroidNative.userBackup('save', json);
+          }
+        } catch (_) {}
+        idbSaveCore(json);
+      }
+    } catch (_) {}
+  }
+  function idbOpenCore() {
+    if (!window.indexedDB) return Promise.resolve(null);
+    if (_idbOpening) return _idbOpening;
+    _idbOpening = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open('suiting-meta-v117', 1);
+        req.onupgradeneeded = () => { try { if (!req.result.objectStoreNames.contains('kv')) req.result.createObjectStore('kv'); } catch (_) {} };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+    return _idbOpening;
+  }
+  function idbSaveCore(json) {
+    try {
+      idbOpenCore().then((db) => {
+        if (!db) return;
+        try {
+          const tx = db.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put({ json: json, at: Date.now() }, 'user_core');
+        } catch (_) {}
+      }).catch(() => {});
+    } catch (_) {}
+  }
+  function idbLoadCore() {
+    return idbOpenCore().then((db) => new Promise((resolve) => {
+      if (!db) { resolve(null); return; }
+      try {
+        const req = db.transaction('kv', 'readonly').objectStore('kv').get('user_core');
+        req.onsuccess = () => resolve(req.result && req.result.json ? parseCoreJson(req.result.json) : null);
+        req.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    })).catch(() => null);
+  }
+  function applyCoreBackup(core, opts) {
+    if (!core || typeof core !== 'object') return false;
+    opts = opts || {};
+    let changed = false;
+    if (core.remote && typeof core.remote === 'object') {
+      Object.keys(core.remote).forEach((id) => {
+        const ct = core.remote[id];
+        if (!ct || !ct.id) return;
+        if (!state.remote[id]) { state.remote[id] = ct; changed = true; }
+        else {
+          const cur = state.remote[id];
+          if ((!cur.candidates || !cur.candidates.length) && ct.candidates && ct.candidates.length) { cur.candidates = ct.candidates; changed = true; }
+          if (!cur.coverUrl && ct.coverUrl) cur.coverUrl = ct.coverUrl;
+          if (!cur.duration && ct.duration) cur.duration = ct.duration;
+          if (!cur.audioUrl && ct.audioUrl) cur.audioUrl = ct.audioUrl;
+        }
+      });
+    }
+    if (Array.isArray(core.favorites) && core.favorites.length && !state.favorites.length) {
+      state.favorites = core.favorites.filter(Boolean);
+      changed = true;
+    }
+    if (core.favAt && typeof core.favAt === 'object' && (!state.favAt || !Object.keys(state.favAt).length)) {
+      state.favAt = core.favAt; changed = true;
+    }
+    if (Array.isArray(core.playlists) && core.playlists.length && !state.playlists.length) {
+      state.playlists = core.playlists.map(normalizePlaylist).filter(Boolean);
+      changed = true;
+    }
+    if (Array.isArray(core.history) && core.history.length && !state.history.length) {
+      state.history = core.history.filter(Boolean); changed = true;
+    }
+    if (Array.isArray(core.queue) && core.queue.length && !state.queue.length) {
+      state.queue = core.queue.filter(Boolean);
+      state.queueIndex = Number.isInteger(core.queueIndex) ? core.queueIndex : state.queueIndex;
+      changed = true;
+    }
+    if (core.currentTrackId && !state.currentTrackId && state.remote[core.currentTrackId]) {
+      state.currentTrackId = core.currentTrackId;
+      if (core.currentTime) state._resumeTime = core.currentTime;
+      changed = true;
+    }
+    if (opts.full && core.settings && typeof core.settings === 'object') {
+      try {
+        state.settings = {
+          likesBg: normalizeBgSetting(core.settings.likesBg),
+          speed: normalizeSpeed(core.settings.speed),
+          feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(core.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(core.settings.feedPlatform) ? core.settings.feedPlatform : 'qishui')
+        };
+        changed = true;
+      } catch (_) {}
+    }
+    return changed;
+  }
+  async function restoreFromIdbIfNeeded() {
+    if (state.favorites.length || state.playlists.length) return;
+    const core = await idbLoadCore();
+    if (!core) return;
+    _idbCore = core;
+    if (applyCoreBackup(core, { full: false })) {
+      try { renderMine(); } catch (_) {}
+      try { restoreCurrentUI(); } catch (_) {}
+      try { updateTransportUI(); } catch (_) {}
+      persistNow();
+      try { toast('已自动恢复你的喜欢和歌单'); } catch (_) {}
+    }
+  }
   function compactRemote() {
     const keep = new Set();
     if (state.currentTrackId) keep.add(state.currentTrackId);
@@ -447,34 +637,58 @@
     return out;
   }
   function persistNow() {
+    const data = {
+      v: 117,
+      view: state.view,
+      feedMode: state.feedMode,
+      feedPools: state.feedPools,
+      feedIndex: state.feedIndex,
+      feedPoolAt: state.feedPoolAt,
+      quality: state.quality,
+      playMode: state.playMode,
+      favorites: state.favorites,
+      playlists: state.playlists,
+      history: state.history.slice(0, 60),
+      blocked: state.blocked.slice(-200),
+      taste: state.taste,
+      searchHistory: state.searchHistory.slice(0, 12),
+      queue: state.queue.slice(0, 150),
+      queueIndex: state.queueIndex,
+      currentTrackId: state.currentTrackId,
+      currentTime: state.currentTime || 0,
+      settings: state.settings,
+      favAt: state.favAt || {},
+      dlLyrics: state.dlLyrics || {},
+      unplayable: state.unplayable || {},
+      remote: compactRemote()
+    };
+    let mainOk = false;
     try {
-      const data = {
-        v: 115,
-        view: state.view,
-        feedMode: state.feedMode,
-        feedPools: state.feedPools,
-        feedIndex: state.feedIndex,
-        feedPoolAt: state.feedPoolAt,
-        quality: state.quality,
-        playMode: state.playMode,
-        favorites: state.favorites,
-        playlists: state.playlists,
-        history: state.history.slice(0, 60),
-        blocked: state.blocked.slice(-200),
-        taste: state.taste,
-        searchHistory: state.searchHistory.slice(0, 12),
-        queue: state.queue.slice(0, 150),
-        queueIndex: state.queueIndex,
-        currentTrackId: state.currentTrackId,
-        currentTime: state.currentTime || 0,
-        settings: state.settings,
-        favAt: state.favAt || {},
-        dlLyrics: state.dlLyrics || {},
-        unplayable: state.unplayable || {},
-        remote: compactRemote()
-      };
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
-    } catch (_) {}
+      mainOk = true;
+    } catch (_) {
+      // V1.1.7：主数据超出配额时降级保存，优先保住「我的喜欢 / 歌单 / 设置 / 历史」
+      try {
+        const slimRemote = {};
+        const keepIds = new Set([...(state.favorites || []), ...((state.playlists || []).reduce((a, pl) => a.concat(pl.trackIds || []), []))]);
+        if (state.currentTrackId) keepIds.add(state.currentTrackId);
+        keepIds.forEach((id) => { const t = state.remote[id]; if (t && !t.isLocal) { const slim = slimTrackForCore(t); if (slim) slimRemote[id] = slim; } });
+        const slim = Object.assign({}, data, {
+          remote: slimRemote,
+          dlLyrics: {},
+          blocked: [],
+          taste: { artists: {}, titles: {}, sourcePlays: {} },
+          feedPools: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [], video: [] }
+        });
+        localStorage.setItem(STORE_KEY, JSON.stringify(slim));
+        mainOk = true;
+      } catch (_2) {}
+    }
+    // 独立核心备份：localStorage 小 key + 安卓内部文件 + 网页 IndexedDB 三保险
+    saveUserCore();
+    if (!mainOk) {
+      try { localStorage.setItem(CORE_KEY, JSON.stringify(buildUserCore())); } catch (_) {}
+    }
   }
   function normalizePlaylist(p) {
     if (!p || typeof p !== 'object') return null;
@@ -488,6 +702,7 @@
   function loadState() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (_) {}
+    const coreBackup = readCoreBackup();
     if (raw && typeof raw === 'object') {
       if (['feed', 'search', 'mine'].includes(raw.view)) state.view = raw.view;
       // V1.0.3 起默认模式 = 「默认」(pop)；v>=103 才沿用用户上次选的模式，老版本升级上来直接默认
@@ -555,6 +770,14 @@
       state.queueIndex = Number.isInteger(raw.queueIndex) ? raw.queueIndex : -1;
       if (raw.currentTrackId && state.remote[raw.currentTrackId]) state.currentTrackId = raw.currentTrackId;
       if (typeof raw.currentTime === 'number' && raw.currentTime > 0) state._resumeTime = raw.currentTime;
+      // V1.1.7：主存储如果少了「我的喜欢 / 歌单」或缺失曲目详情，从核心备份自动补回
+      const restoredCore = applyCoreBackup(coreBackup, { full: false });
+      if (restoredCore) { try { schedulePersist(); } catch (_) {} }
+      return;
+    }
+    // V1.1.7：主存储完全丢失（覆盖安装 / WebView 数据被清）时，优先从核心备份恢复
+    if (coreBackup && applyCoreBackup(coreBackup, { full: true })) {
+      try { schedulePersist(); } catch (_) {}
       return;
     }
     // 迁移旧版（NOIR LUXE）数据
@@ -1412,6 +1635,7 @@
   }
 
   function updateTransportUI() {
+    try { window.SuiTingLyricStage && window.SuiTingLyricStage.transportChanged && window.SuiTingLyricStage.transportChanged(); } catch (_) {}
     const playing = !!state.isPlaying;
     if (el.player_play) el.player_play.innerHTML = playing ? ICONS.pause : ICONS.playBig;
     if (el.mini_play) el.mini_play.innerHTML = playing ? ICONS.pause : ICONS.play;
@@ -3340,9 +3564,9 @@
   // V1.1.4：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
   // 优先使用 WebP 高清图（1080×1920），旧浏览器回退 JPEG；三张在启动时一起预编码解码，切换时直接出图不闪不糊
   const BG_PRESET_URLS = {
-    red: { webp: 'bg/red.webp?v=136', jpg: 'bg/red.jpg?v=120' },
-    miku: { webp: 'bg/miku.webp?v=136', jpg: 'bg/miku.jpg?v=120' },
-    star: { webp: 'bg/star.webp?v=136', jpg: 'bg/star.jpg?v=120' }
+    red: { webp: 'bg/red.webp?v=137', jpg: 'bg/red.jpg?v=120' },
+    miku: { webp: 'bg/miku.webp?v=137', jpg: 'bg/miku.jpg?v=120' },
+    star: { webp: 'bg/star.webp?v=137', jpg: 'bg/star.jpg?v=120' }
   };
   const BG_PRESET_NAMES = { red: '绯红（默认）', miku: '初音未来', star: '星空', system: '系统默认' };
   let _bgWebpSupport = null;
@@ -3461,6 +3685,7 @@
     try { renderUpdateUI(); } catch (_) {}
     const opt = feedSourceOption(state.settings && state.settings.feedPlatform);
     if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
+    try { window.SuiTingLyricStage && window.SuiTingLyricStage.refreshSettingsUI(); } catch (_) {}
     openModal('modal-settings');
   }
   function openFeedSourceModal() {
@@ -5584,6 +5809,21 @@
     el.player_next.addEventListener('click', playNext);
     el.player_prev.addEventListener('click', playPrev);
     el.player_like.addEventListener('click', () => { if (state.currentTrackId) toggleFavorite(state.currentTrackId); });
+    if (el.player_stage) el.player_stage.addEventListener('click', () => {
+      try { window.SuiTingLyricStage && window.SuiTingLyricStage.open(); } catch (_) {}
+    });
+    if (el.settings_lyric_stage) el.settings_lyric_stage.addEventListener('click', () => {
+      closeModal('modal-settings');
+      setTimeout(() => { try { window.SuiTingLyricStage && window.SuiTingLyricStage.open(); } catch (_) {} }, 150);
+    });
+    if (el.settings_float_lyric) el.settings_float_lyric.addEventListener('click', () => {
+      try {
+        if (window.SuiTingLyricStage) {
+          window.SuiTingLyricStage.toggleFloating();
+          window.SuiTingLyricStage.refreshSettingsUI();
+        }
+      } catch (_) {}
+    });
     // 点封面 / 歌词区域：切换「封面大图 ↔ 歌词」模式
     el.player_body.addEventListener('click', (e) => {
       if (e.target.closest('.lyric-line')) return;
@@ -5768,6 +6008,7 @@
     // ---- 安卓返回键（原生层通过 evaluateJavascript 调 window.__suitingBack）
     window.__suitingBack = function () {
       try {
+        if (window.SuiTingLyricStage && window.SuiTingLyricStage.isOpen()) { window.SuiTingLyricStage.close(); return true; }
         if (closeTopModal()) return true;
         if (state.playerOpen) { closePlayer(); return true; }
         if (el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) { closePlaylistDetail(); return true; }
@@ -5932,6 +6173,7 @@
   function boot() {
     cacheEls();
     loadState();
+    try { persistNow(); } catch (_) {}   // V1.1.7：启动即落盘核心备份（喜欢/歌单/设置），覆盖安装也不丢
     applyLikesBg();   // V1.0.7：自定义背景图立即覆盖整个 App
     try { preloadAllBgPresets(); } catch (_) {}   // V1.1.4：三张高清背景启动即并行预解码
     syncMoreSheet();  // V1.0.8：启动即把已保存的播放模式/倍速/音质同步到「更多」面板
@@ -5943,6 +6185,26 @@
     refreshSearchInputUI();
 
     bindEvents();
+    try {
+      if (window.SuiTingLyricStage) {
+        window.SuiTingLyricStage.init({
+          getTrack: () => getTrack(state.currentTrackId),
+          getTime: () => getCurrentTime(),
+          getDuration: () => getDuration(),
+          isPlaying: () => !!state.isPlaying,
+          getSpeed: () => currentSpeed(),
+          playPause: () => togglePlay(),
+          prev: () => playPrev(),
+          next: () => playNext(),
+          seek: (t) => seekTo(t),
+          loadLyrics: () => {
+            const tr = getTrack(state.currentTrackId);
+            if (tr && !tr.isVideo && hasLyricsSource(tr) && !(tr.lyrics && tr.lyrics.length) && tr.lyricsState !== 'loading') loadLyricsFor(tr);
+          },
+          toast: (m) => toast(m)
+        });
+      }
+    } catch (_) {}
     showView(state.view);
     restoreCurrentUI();
     renderMine();
@@ -5968,6 +6230,8 @@
 
     // V1.0.17：若上次有未安装完成的更新下载，恢复悬浮进度条 / 我的下载入口
     setTimeout(() => { try { restoreUpdateDownloadOnLaunch(); } catch (_) {} }, 900);
+    // V1.1.7：主存储被清时从 IndexedDB 异步恢复「我的喜欢 / 歌单」
+    setTimeout(() => { try { restoreFromIdbIfNeeded(); } catch (_) {} }, 80);
     // V1.0.10：打开软件自动检查新版本；发现新版本立即弹窗（左「现在更新」/ 右「下次更新」）
     (function scheduleLaunchUpdateCheck() {
       const P = window.SuiTingPlatform || {};
