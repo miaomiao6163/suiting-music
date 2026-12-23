@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.1.7 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.1.8 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.1.7';
-  const APP_VERSION_CODE = 10107;
+  const APP_VERSION = '1.1.8';
+  const APP_VERSION_CODE = 10108;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -859,12 +859,16 @@
     refreshLikeUI(id);
     schedulePersist();
   }
+  function renderPlayerLike(fav) {
+    if (!el.player_like) return;
+    el.player_like.classList.toggle('liked', fav);
+    el.player_like.setAttribute('aria-pressed', fav ? 'true' : 'false');
+    el.player_like.setAttribute('aria-label', fav ? '取消喜欢' : '喜欢');
+    el.player_like.innerHTML = (fav ? ICONS.heartFill : ICONS.heart) + '<span>' + (fav ? '已喜欢' : '喜欢') + '</span>';
+  }
   function refreshLikeUI(id) {
     const fav = isFav(id);
-    if (state.currentTrackId === id && state.playerOpen) {
-      el.player_like.classList.toggle('liked', fav);
-      el.player_like.innerHTML = fav ? ICONS.heartFill : ICONS.heart;
-    }
+    if (state.currentTrackId === id && state.playerOpen) renderPlayerLike(fav);
     document.querySelectorAll('[data-like-btn]').forEach((b) => {
       if (b.dataset.likeBtn !== id) return;
       b.classList.toggle('on', fav);
@@ -1682,10 +1686,7 @@
     if (el.player_cover) setCoverImg(el.player_cover, track.coverUrl, track.title);
     if (el.player_top_title) el.player_top_title.textContent = track.title || '未知歌曲';
     if (el.player_top_artist) el.player_top_artist.textContent = (track.artist || '') + (track.subtitle ? ' · ' + track.subtitle : '');
-    if (el.player_like) {
-      el.player_like.classList.toggle('liked', fav);
-      el.player_like.innerHTML = fav ? ICONS.heartFill : ICONS.heart;
-    }
+    if (el.player_like) renderPlayerLike(fav);
     const srcName = track.isLocal ? '本地' : (track.sourceName || S.SOURCE_LABELS[track.source] || '');
     if (el.player_source_badge) {
       el.player_source_badge.textContent = srcName;
@@ -6193,6 +6194,8 @@
           getDuration: () => getDuration(),
           isPlaying: () => !!state.isPlaying,
           getSpeed: () => currentSpeed(),
+          isLiked: () => !!(state.currentTrackId && isFav(state.currentTrackId)),
+          toggleLike: () => { if (state.currentTrackId) toggleFavorite(state.currentTrackId); },
           playPause: () => togglePlay(),
           prev: () => playPrev(),
           next: () => playNext(),

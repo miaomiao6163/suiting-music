@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.1.7 · Folia 风格全屏歌词舞台 + 悬浮动态歌词
+   随听音乐 V1.1.8 · Folia 风格全屏歌词舞台 + 悬浮动态歌词
    - 流光 / 浮名 / 心象 / 云阶 四款主题
    - 手机 / iPhone 网页 / 电脑浏览器统一响应式
    - 电脑 Chrome/Edge 支持 Document PiP 桌面置顶歌词
@@ -111,8 +111,8 @@
     try { if (opts.toast) opts.toast(msg); } catch (_) {}
   }
 
-  // ======================================================================
-  // 歌词单元拆分（中文单字 / 英文整词）
+// ======================================================================
+  // 歌词单元拆分（中文单字 / 英文整词；空格独立成占位）
   // ======================================================================
   function splitUnits(text) {
     var s = String(text || '');
@@ -121,7 +121,7 @@
     var buf = '';
     var isLatin = function (ch) { return /[A-Za-z0-9]/.test(ch); };
     var flush = function () {
-      if (buf) { out.push({ text: buf, space: false, weight: buf.length }); buf = ''; }
+      if (buf) { out.push({ text: buf, space: false, weight: Math.max(1, buf.length) }); buf = ''; }
     };
     for (var i = 0; i < chars.length; i++) {
       var ch = chars[i];
@@ -141,10 +141,16 @@
     return out;
   }
 
+  function visibleUnits(units) {
+    var out = [];
+    for (var i = 0; i < units.length; i++) if (!units[i].space) out.push(units[i]);
+    return out;
+  }
+
   function findLineIndex(lines, t) {
     if (!lines || !lines.length) return -1;
     var lo = 0, hi = lines.length - 1, res = -1;
-    var target = t + 0.12;
+    var target = t + 0.06;
     while (lo <= hi) {
       var mid = (lo + hi) >> 1;
       if ((Number(lines[mid].t) || 0) <= target) { res = mid; lo = mid + 1; }
@@ -165,21 +171,21 @@
     return clamp((t - start) / d, 0, 1);
   }
 
+  // 只在「可见字」（不含空格）上分配进度，避免含空格歌词错位
   function progressToUnit(units, progress) {
     var total = 0, i;
-    for (i = 0; i < units.length; i++) total += units[i].weight;
+    for (i = 0; i < units.length; i++) total += Math.max(0.01, units[i].weight || 1);
     if (!total) return { idx: -1, partial: 0 };
     var x = clamp(progress, 0, 1) * total;
     var cum = 0;
     for (i = 0; i < units.length; i++) {
-      var w = units[i].weight;
-      if (w <= 0) continue;
+      var w = Math.max(0.01, units[i].weight || 1);
       if (x < cum + w || i === units.length - 1) {
         return { idx: i, partial: clamp((x - cum) / w, 0, 1) };
       }
       cum += w;
     }
-    return { idx: -1, partial: 0 };
+    return { idx: units.length - 1, partial: 1 };
   }
 
   // ======================================================================
@@ -187,11 +193,12 @@
   // ======================================================================
   function icon(name) {
     if (name === 'back') return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
-    if (name === 'play') return '<svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
-    if (name === 'pause') return '<svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>';
-    if (name === 'prev') return '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M18.5 5.5v13L9 12l9.5-6.5ZM7 5.5h2.2v13H7v-13Z"/></svg>';
-    if (name === 'next') return '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M5.5 5.5v13L15 12 5.5 5.5ZM14.8 5.5H17v13h-2.2v-13Z"/></svg>';
-    if (name === 'float') return '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="10" rx="2.6"/><path d="M7 11.5h6M7 14h4"/></svg>';
+    if (name === 'play') return '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
+    if (name === 'pause') return '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>';
+    if (name === 'prev') return '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M18.5 5.5v13L9 12l9.5-6.5ZM7 5.5h2.2v13H7v-13Z"/></svg>';
+    if (name === 'next') return '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M5.5 5.5v13L15 12 5.5 5.5ZM14.8 5.5H17v13h-2.2v-13Z"/></svg>';
+    if (name === 'float') return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="5.8" width="17.6" height="12.4" rx="3.2"/><path d="M6.8 10.6h6.8M6.8 14h5"/><path d="M17.4 10.2h1.2"/></svg>';
+    if (name === 'heart') return '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.4 4.9 13.7A5 5 0 0 1 12 6.8a5 5 0 0 1 7.1 6.9L12 20.4Z"/></svg>';
     return '';
   }
 
@@ -205,6 +212,7 @@
       '<div class="ls-bg" aria-hidden="true">' +
         '<div class="ls-glow ls-glow-a"></div><div class="ls-glow ls-glow-b"></div>' +
         '<div class="ls-shapes" id="ls-shapes"></div>' +
+        '<div class="ls-vignette"></div>' +
       '</div>' +
       '<header class="ls-top">' +
         '<button type="button" class="ls-round-btn" id="ls-back" aria-label="退出全屏歌词">' + icon('back') + '</button>' +
@@ -215,15 +223,20 @@
       '<main class="ls-stage" id="ls-stage" data-theme="lumi"></main>' +
       '<footer class="ls-bottom">' +
         '<div class="ls-trans" id="ls-trans"></div>' +
-        '<div class="ls-progress">' +
-          '<span class="ls-time" id="ls-cur">00:00</span>' +
-          '<div class="ls-seek" id="ls-seek" role="slider" aria-label="播放进度"><div class="ls-seek-track"><div class="ls-seek-fill" id="ls-seek-fill"></div></div><div class="ls-seek-thumb" id="ls-seek-thumb"></div></div>' +
-          '<span class="ls-time" id="ls-dur">00:00</span>' +
-        '</div>' +
-        '<div class="ls-controls">' +
-          '<button type="button" class="ls-ctl" id="ls-prev" aria-label="上一首">' + icon('prev') + '</button>' +
-          '<button type="button" class="ls-ctl ls-play" id="ls-play" aria-label="播放或暂停">' + icon('play') + '</button>' +
-          '<button type="button" class="ls-ctl" id="ls-next" aria-label="下一首">' + icon('next') + '</button>' +
+        '<div class="ls-dock">' +
+          '<button type="button" class="ls-play" id="ls-play" aria-label="播放或暂停">' + icon('play') + '</button>' +
+          '<div class="ls-dock-mid">' +
+            '<div class="ls-progress">' +
+              '<span class="ls-time" id="ls-cur">00:00</span>' +
+              '<div class="ls-seek" id="ls-seek" role="slider" aria-label="播放进度"><div class="ls-seek-track"><div class="ls-seek-fill" id="ls-seek-fill"></div></div><div class="ls-seek-thumb" id="ls-seek-thumb"></div></div>' +
+              '<span class="ls-time" id="ls-dur">00:00</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ls-dock-acts">' +
+            '<button type="button" class="ls-ctl" id="ls-prev" aria-label="上一首">' + icon('prev') + '</button>' +
+            '<button type="button" class="ls-ctl" id="ls-next" aria-label="下一首">' + icon('next') + '</button>' +
+            '<button type="button" class="ls-ctl ls-like" id="ls-like" aria-label="喜欢" aria-pressed="false">' + icon('heart') + '</button>' +
+          '</div>' +
         '</div>' +
       '</footer>';
     document.body.appendChild(root);
@@ -238,12 +251,14 @@
     els.seekFill = $('ls-seek-fill');
     els.seekThumb = $('ls-seek-thumb');
     els.play = $('ls-play');
+    els.uprev = $('ls-prev');
+    els.unex = $('ls-next');
+    els.like = $('ls-like');
     els.floatBtn = $('ls-float-btn');
     els.floatTxt = $('ls-float-txt');
     els.themes = $('ls-themes');
     els.shapes = $('ls-shapes');
 
-    // 主题切换按钮
     var html = '';
     for (var i = 0; i < THEMES.length; i++) {
       html += '<button type="button" class="ls-theme-pill" data-ls-theme="' + THEMES[i].id + '" role="tab">' + THEMES[i].name + '</button>';
@@ -255,29 +270,65 @@
       setTheme(b.getAttribute('data-ls-theme'));
     });
     $('ls-back').addEventListener('click', close);
-    $('ls-play').addEventListener('click', function () { try { opts.playPause && opts.playPause(); } catch (_) {} setTimeout(syncStage, 60); });
+    $('ls-play').addEventListener('click', function () { try { opts.playPause && opts.playPause(); } catch (_) {} setTimeout(function () { syncStage(false); }, 60); });
     $('ls-prev').addEventListener('click', function () { try { opts.prev && opts.prev(); } catch (_) {} });
     $('ls-next').addEventListener('click', function () { try { opts.next && opts.next(); } catch (_) {} });
+    if (els.like) els.like.addEventListener('click', function () {
+      try { opts.toggleLike && opts.toggleLike(); } catch (_) {}
+      setTimeout(function () { try { syncStage(false); } catch (_) {} }, 40);
+    });
     els.floatBtn.addEventListener('click', toggleFloating);
     bindSeek(els.seek);
     buildShapes();
     syncThemeButtons();
   }
 
+  // 背景几何图形：固定构图，缓慢漂移（只做 transform，不闪烁）
+  var SHAPE_DEFS = [
+    { k: 'circle', x: 7, y: 17, s: 29, c: '#1f5a80', o: .46, rot: -6 },
+    { k: 'ring', x: 85, y: 13, s: 25, c: '#4a93b8', o: .30, rot: 0 },
+    { k: 'tri', x: 12, y: 66, s: 33, c: '#1d5374', o: .52, rot: 20 },
+    { k: 'cross', x: 80, y: 67, s: 26, c: '#1d4d6c', o: .52, rot: 16 },
+    { k: 'square', x: 91, y: 44, s: 15, c: '#4a93b8', o: .30, rot: 22 },
+    { k: 'star', x: 77, y: 23, s: 20, c: '#4a93b8', o: .28, rot: 0 },
+    { k: 'plus', x: 4, y: 43, s: 17, c: '#3d82a8', o: .34, rot: 8 },
+    { k: 'sun', x: 20, y: 21, s: 6.5, c: '#4a93b8', o: .38, rot: 0 },
+    { k: 'squiggle', x: 6, y: 83, s: 18, c: '#4a93b8', o: .32, rot: -6 },
+    { k: 'circle', x: 68, y: 12, s: 14, c: '#4a93b8', o: .20, rot: 0, outline: true },
+    { k: 'tri', x: 93, y: 82, s: 18, c: '#1f5473', o: .40, rot: 40 },
+    { k: 'squiggle', x: 87, y: 88, s: 17, c: '#4a93b8', o: .26, rot: 10 },
+    { k: 'dot', x: 33, y: 78, s: 1.2, c: '#ffd166', o: .35, rot: 0 },
+    { k: 'dot', x: 66, y: 84, s: .9, c: '#ffd166', o: .28, rot: 0 }
+  ];
+
+  function shapeSvg(kind, outline) {
+    if (kind === 'circle') {
+      return outline
+        ? '<circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="2.2"/>'
+        : '<circle cx="50" cy="50" r="47" fill="currentColor"/>';
+    }
+    if (kind === 'ring') return '<circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="50" cy="50" r="34" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".65"/>';
+    if (kind === 'tri') return '<path d="M50 7 94 91H6Z" fill="currentColor"/>';
+    if (kind === 'plus') return '<path d="M46 6h8v40h40v8H54v40h-8V54H6v-8h40Z" fill="currentColor"/>';
+    if (kind === 'cross') return '<path d="M36 8h28v28h28v28H64v28H36V64H8V36h28Z" fill="currentColor"/>';
+    if (kind === 'square') return '<rect x="12" y="12" width="76" height="76" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/>';
+    if (kind === 'star') return '<path d="M50 5 61 38 95 38 67 58 78 92 50 71 22 92 33 58 5 38 39 38Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>';
+    if (kind === 'sun') return '<circle cx="50" cy="50" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M50 8v17M50 75v17M8 50h17M75 50h17M20 20l12 12M68 68l12 12M80 20 68 32M32 68 20 80" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>';
+    if (kind === 'squiggle') return '<path d="M6 58C21 16 37 88 54 48S80 34 95 58" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>';
+    return '<circle cx="50" cy="50" r="40" fill="currentColor"/>';
+  }
+
   function buildShapes() {
     if (!els.shapes) return;
-    var spans = [];
-    var shapeCls = ['ls-sh-circle', 'ls-sh-tri', 'ls-sh-plus', 'ls-sh-star', 'ls-sh-square', 'ls-sh-ring', 'ls-sh-tri', 'ls-sh-plus', 'ls-sh-circle', 'ls-sh-ring', 'ls-sh-star'];
-    var seed = 7;
-    var rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-    for (var i = 0; i < shapeCls.length; i++) {
-      var cls = shapeCls[(i + theme.length) % shapeCls.length];
-      var x = Math.round(4 + rnd() * 92), y = Math.round(8 + rnd() * 80);
-      var sz = Math.round(18 + rnd() * 80);
-      var rot = Math.round(-35 + rnd() * 70);
-      spans.push('<i class="ls-sh ' + cls + '" style="left:' + x + '%;top:' + y + '%;width:' + sz + 'px;height:' + sz + 'px;transform:rotate(' + rot + 'deg);opacity:' + (0.16 + rnd() * 0.26).toFixed(2) + '"></i>');
+    var out = [];
+    for (var i = 0; i < SHAPE_DEFS.length; i++) {
+      var d = SHAPE_DEFS[i];
+      var dx = (i % 2 ? -1 : 1) * (6 + (i % 4) * 3);
+      var dy = (i % 3 ? -1 : 1) * (6 + (i % 5) * 2);
+      var dur = 16 + (i % 6) * 3;
+      out.push('<svg class="ls-sh" viewBox="0 0 100 100" aria-hidden="true" style="left:' + d.x + '%;top:' + d.y + '%;color:' + d.c + ';opacity:' + d.o + ';--shs:' + d.s + ';--rot:' + d.rot + 'deg;--dx:' + dx + 'px;--dy:' + dy + 'px;--dur:' + dur + 's">' + shapeSvg(d.k, d.outline) + '</svg>');
     }
-    els.shapes.innerHTML = spans.join('');
+    els.shapes.innerHTML = out.join('');
   }
 
   function bindSeek(bar) {
@@ -304,7 +355,7 @@
       if (dur > 0) { try { opts.seek && opts.seek(r * dur); } catch (_) {} }
       lastUI.seekPct = '';
       view.lineIdx = -2;
-      syncStage();
+      syncStage(false);
     };
     bar.addEventListener('pointerdown', function (e) {
       active = true;
@@ -336,7 +387,6 @@
     theme = id;
     safeSet(THEME_KEY, theme);
     syncThemeButtons();
-    buildShapes();
     view.theme = '';
     view.lineIdx = -2;
     if (stageOpen) syncStage(true);
@@ -344,23 +394,24 @@
   }
 
   // ======================================================================
-  // 舞台主题渲染
+  // 舞台主题渲染（纯色状态 + 一次性入场动画，避免逐帧重绘闪烁）
   // ======================================================================
   function unitHtml(u) {
-    if (u.space) return ' ';
+    if (u.space) return '<span class="ls-space"></span>';
     return '<span class="ls-u">' + escHtml(u.text) + '</span>';
   }
-  function makeUnitEls(container, units) {
-    view.units = units;
-    view.unitEls = [];
+
+  function makeUnitEls(container, allUnits) {
+    var vis = visibleUnits(allUnits || []);
+    view.units = vis;
+    view.unitEls = container ? Array.prototype.slice.call(container.querySelectorAll('.ls-u')) : [];
     view.unitState = [];
     view.activeUnit = -2;
     view.activePartial = -1;
-    if (!container) return;
-    var nodes = container.querySelectorAll('.ls-u');
-    for (var i = 0; i < nodes.length; i++) {
-      view.unitEls.push(nodes[i]);
-      view.unitState.push({ p: -1, cls: '' });
+    view.activeRow = -2;
+    view.rowEls = null;
+    for (var i = 0; i < view.unitEls.length; i++) {
+      view.unitState.push({ cls: '' });
     }
   }
 
@@ -368,139 +419,203 @@
     view.units = [];
     view.unitEls = [];
     view.unitState = [];
-    els.stage.innerHTML = '<div class="ls-empty">' + (spinner ? '<span class="ls-spin"></span>' : '') + '<span>' + escHtml(text) + '</span></div>';
+    view.activeUnit = -2;
+    view.activeRow = -2;
+    view.rowEls = null;
+    if (els.stage) els.stage.innerHTML = '<div class="ls-empty">' + (spinner ? '<span class="ls-spin"></span>' : '') + '<span>' + escHtml(text) + '</span></div>';
   }
 
+  function chunkRows(units, maxChars) {
+    // 云阶：按语义空格分词，每段再均衡切成不超过 maxChars 的阶梯行（避免 7+3 这种失衡断行）
+    var phrases = [], curPhrase = [];
+    var flushPhrase = function () {
+      if (curPhrase.length) phrases.push(curPhrase);
+      curPhrase = [];
+    };
+    for (var i = 0; i < units.length; i++) {
+      var u = units[i];
+      if (u.space) { flushPhrase(); continue; }
+      curPhrase.push(u);
+    }
+    flushPhrase();
+    if (!phrases.length) return [];
+    var rows = [];
+    for (var pi = 0; pi < phrases.length; pi++) {
+      var ph = phrases[pi];
+      var n = ph.length;
+      var k = Math.max(1, Math.ceil(n / Math.max(2, maxChars)));
+      var base = Math.floor(n / k), rem = n % k, pos = 0;
+      for (var r = 0; r < k; r++) {
+        var take = base + (r < rem ? 1 : 0);
+        if (take > 0) rows.push(ph.slice(pos, pos + take));
+        pos += take;
+      }
+    }
+    return rows;
+  }
   function buildStageForLine(track, lines, idx, dur) {
     view.theme = theme;
     view.lineIdx = idx;
     view.trackId = (track && track.id) || '';
     var line = lines[idx] || {};
-    var prev = lines[idx - 1] || null;
-    var next = lines[idx + 1] || null;
     var text = String(line.text || '');
-    if (!text) { renderEmpty('♪', false); return; }
+    if (!text.trim()) { renderEmpty('♪', false); return; }
+
+    var vw = Math.max(320, window.innerWidth || 390);
+    var vh = Math.max(480, window.innerHeight || 800);
     var units = splitUnits(text);
-    els.stage.setAttribute('data-theme', theme);
+    var vis = visibleUnits(units);
     var html = '';
 
+    els.stage.setAttribute('data-theme', theme);
+
     if (theme === 'lumi') {
-      var prevText = prev ? String(prev.text || '') : '';
-      var nextText = next ? String(next.text || '') : '';
-      html += '<div class="ls-lumi-wrap">';
-      html += '<div class="ls-lumi-ghost ls-lumi-prev">' + escHtml(prevText) + '</div>';
-      html += '<div class="ls-line ls-lumi-line">' + units.map(unitHtml).join('') + '</div>';
-      html += '<div class="ls-lumi-ghost ls-lumi-next">' + escHtml(nextText) + '</div>';
-      html += '</div>';
+      // 流光：单行居中，已唱奶白 / 当前字金色光晕 / 未唱半透明
+      var len = 0;
+      for (var i = 0; i < vis.length; i++) len += Math.max(1, vis[i].weight || 1);
+      len = Math.max(1, len);
+      var maxWL = Math.min(vw * 0.88, 1220);
+      var maxFL = vw >= 900 ? 78 : 58;
+      var fitL = clamp(Math.min(maxFL, maxWL / (len * 1.02), vh * 0.092), 22, maxFL);
+      html = '<div class="ls-lumi">' +
+        '<div class="ls-line ls-lumi-line" style="font-size:' + fitL.toFixed(1) + 'px">' + units.map(unitHtml).join('') + '</div>' +
+        '</div>';
       els.stage.innerHTML = html;
       makeUnitEls(els.stage.querySelector('.ls-lumi-line'), units);
     } else if (theme === 'fume') {
-      var fprev = prev ? String(prev.text || '') : '';
-      var fnext = next ? String(next.text || '') : '';
-      var rawLen = text.replace(/\s+/g, '').length || 1;
-      var vw = Math.max(320, window.innerWidth || 390);
-      var fit = Math.min(vw * 0.088, (vw * 0.94) / (rawLen * 0.93));
-      fit = clamp(fit, 24, 112);
-      html += '<div class="ls-fume-wrap">';
-      html += '<div class="ls-fume-ghost ls-fume-prev">' + escHtml(fprev) + '</div>';
-      html += '<div class="ls-line ls-fume-line" style="--fume-size:' + fit.toFixed(1) + 'px">' + units.map(unitHtml).join('') + '</div>';
-      html += '<div class="ls-fume-ghost ls-fume-next">' + escHtml(fnext) + '</div>';
-      html += '</div>';
+      // 浮名：当前行巨幅主字 + 前后行空间层次，像镜头在歌词文章里移动
+      var lenF = 0;
+      for (var fi = 0; fi < vis.length; fi++) lenF += Math.max(1, vis[fi].weight || 1);
+      lenF = Math.max(1, lenF);
+      var maxCharsF = vw >= 900 ? 18 : 8;
+      var maxWF = Math.min(vw * 0.92, 1180);
+      var maxFF = vw >= 900 ? 94 : 56;
+      var fitF = clamp(Math.min(maxFF, maxWF / (Math.min(lenF, maxCharsF) * 1.02), vh * 0.086), 22, maxFF);
+      var fp2 = lines[idx - 2] ? String(lines[idx - 2].text || '') : '';
+      var fp1 = lines[idx - 1] ? String(lines[idx - 1].text || '') : '';
+      var fn1 = lines[idx + 1] ? String(lines[idx + 1].text || '') : '';
+      var fn2 = lines[idx + 2] ? String(lines[idx + 2].text || '') : '';
+      html = '<div class="ls-fume" style="--fume-size:' + fitF.toFixed(1) + 'px">' +
+        '<div class="ls-fume-ghost ls-fume-prev2">' + escHtml(fp2) + '</div>' +
+        '<div class="ls-fume-ghost ls-fume-prev1">' + escHtml(fp1) + '</div>' +
+        '<div class="ls-fume-hero"><div class="ls-line ls-fume-line">' + units.map(unitHtml).join('') + '</div></div>' +
+        '<div class="ls-fume-ghost ls-fume-next1">' + escHtml(fn1) + '</div>' +
+        '<div class="ls-fume-ghost ls-fume-next2">' + escHtml(fn2) + '</div>' +
+        '</div>';
       els.stage.innerHTML = html;
       makeUnitEls(els.stage.querySelector('.ls-fume-line'), units);
     } else if (theme === 'cadenza') {
-      var nonSpace = [];
-      for (var i = 0; i < units.length; i++) if (!units[i].space) nonSpace.push(units[i]);
-      var vmin = Math.min(window.innerWidth || 390, window.innerHeight || 800);
-      var baseFont = clamp(vmin * 0.072, 20, 54);
-      var seed = (idx + 3) * 131 + text.length * 17;
-      var rnd = function () { seed = (seed * 16807) % 2147483647; return (seed & 2147483647) / 2147483647; };
-      html += '<div class="ls-cad-wrap">';
-      var m = 0;
-      for (var j = 0; j < units.length; j++) {
-        var u = units[j];
-        if (u.space) { html += '<span class="ls-cad-space"> </span>'; continue; }
-        var rx = 34 + (m / Math.max(1, nonSpace.length - 1)) * 0;
-        var ang = -150 + (m / Math.max(1, nonSpace.length - 1)) * 300 + (rnd() - 0.5) * 42;
-        var rad = 26 + rnd() * 16;
-        var px = 50 + Math.cos(ang * Math.PI / 180) * (rad * 1.25);
-        var py = 50 + Math.sin(ang * Math.PI / 180) * (rad * 0.75) + (rnd() - 0.5) * 12;
-        px = clamp(px, 10, 90); py = clamp(py, 12, 86);
-        var fsz = baseFont * (0.72 + rnd() * 0.5);
-        var rot = (rnd() * 2 - 1) * 20;
-        var delay = (m * 28) + 'ms';
-        html += '<span class="ls-cad-item" style="left:' + px.toFixed(1) + '%;top:' + py.toFixed(1) + '%;font-size:' + fsz.toFixed(1) + 'px;transform:translate(-50%,-50%) rotate(' + rot.toFixed(1) + 'deg);animation-delay:' + delay + '">' +
-          '<span class="ls-cad-ring"></span><span class="ls-u">' + escHtml(u.text) + '</span></span>';
-        m++;
+      // 心象：字散成云，当前字金圈聚焦；位置按行确定性生成，不抖动
+      var base = clamp(Math.min(vw * 0.098, vh * 0.068), 22, 62);
+      base *= clamp(12 / Math.max(1, vis.length), 0.66, 1.12);
+      var rx = clamp(16 + vis.length * 1.6, 18, 34);
+      var ry = clamp(rx * 0.78, 14, 27);
+      var seed = ((idx + 5) * 131 + text.length * 17) >>> 0;
+      var rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      var ang0 = ((idx * 47 + 13) % 360) * Math.PI / 180;
+      html = '<div class="ls-cad">';
+      for (var ci = 0; ci < vis.length; ci++) {
+        var u = vis[ci];
+        var tr = Math.sqrt((ci + 0.55) / Math.max(1, vis.length));
+        var ang = ang0 + ci * 2.399963;
+        var px = 50 + Math.cos(ang) * tr * rx * 1.12 + (rnd() - 0.5) * 6;
+        var py = 50 + Math.sin(ang) * tr * ry * 1.12 + (rnd() - 0.5) * 6;
+        px = clamp(px, 13, 87); py = clamp(py, 15, 85);
+        var fsz = base * (0.72 + rnd() * 0.54);
+        var rot = (rnd() * 36 - 18).toFixed(1);
+        var delay = Math.round(ci * 46 + rnd() * 70);
+        html += '<span class="ls-cad-item" style="left:' + px.toFixed(1) + '%;top:' + py.toFixed(1) + '%;font-size:' + fsz.toFixed(1) + 'px;--rot:' + rot + 'deg">' +
+          '<span class="ls-cad-inner" style="animation-delay:' + delay + 'ms">' +
+            '<span class="ls-cad-ring" aria-hidden="true"></span>' +
+            '<span class="ls-u">' + escHtml(u.text) + '</span>' +
+          '</span></span>';
       }
       html += '</div>';
       els.stage.innerHTML = html;
-      makeUnitEls(els.stage.querySelector('.ls-cad-wrap'), units);
+      makeUnitEls(els.stage.querySelector('.ls-cad'), units);
     } else {
-      // partita 云阶
-      var vw2 = window.innerWidth || 390;
-      var perRow = vw2 >= 900 ? 7 : (vw2 >= 600 ? 6 : 4);
-      var rows = [];
-      var curRow = [];
-      var curLen = 0;
-      for (var k = 0; k < units.length; k++) {
-        var uk = units[k];
-        if (uk.space) {
-          if (curRow.length) { curRow.push(uk); curLen++; }
-          continue;
-        }
-        var wLen = Math.max(1, uk.text.length);
-        if (curRow.length && curLen + wLen > perRow) {
-          rows.push(curRow); curRow = []; curLen = 0;
-        }
-        curRow.push(uk); curLen += wLen;
+      // 云阶：阶梯错落 + 刻度横线，当前行金色推进
+      var maxCharsP = 4;
+      var rows = chunkRows(units, maxCharsP);
+      var maxLenP = 1;
+      for (var ri = 0; ri < rows.length; ri++) {
+        var rl = 0;
+        for (var rj = 0; rj < rows[ri].length; rj++) if (!rows[ri][rj].space) rl += Math.max(1, rows[ri][rj].weight || 1);
+        if (rl > maxLenP) maxLenP = rl;
       }
-      if (curRow.length) rows.push(curRow);
-      var vmin2 = Math.min(window.innerWidth || 390, window.innerHeight || 800);
-      var base2 = clamp(vmin2 * 0.082, 22, 68);
-      var rowStep = vw2 >= 900 ? 5.5 : 4.2;
-      html += '<div class="ls-pat-wrap" style="--pat-size:' + base2.toFixed(1) + 'px">';
-      for (var r = 0; r < rows.length; r++) {
-        html += '<div class="ls-pat-row" style="margin-left:' + (r * rowStep).toFixed(1) + 'vw;animation-delay:' + (r * 45) + 'ms">';
+      var stepP = vw >= 900 ? 46 : Math.round(clamp(vw * 0.06, 16, 30));
+      var maxWP = Math.min(vw * (vw >= 900 ? 0.78 : 0.86), 1080);
+      var maxFP = vw >= 900 ? 92 : 52;
+      var fitP = clamp(Math.min(
+        maxFP,
+        (maxWP - Math.max(0, rows.length - 1) * stepP) / (maxLenP * 1.04),
+        vh * 0.072
+      ), 19, maxFP);
+      html = '<div class="ls-pat" style="--pat-size:' + fitP.toFixed(1) + 'px;--pat-step:' + stepP + 'px">';
+      for (var pr = 0; pr < rows.length; pr++) {
         var rowHtml = '';
-        for (var c = 0; c < rows[r].length; c++) {
-          var uc = rows[r][c];
-          rowHtml += uc.space ? ' ' : ('<span class="ls-u">' + escHtml(uc.text) + '</span>');
-        }
-        html += rowHtml + '<span class="ls-pat-bar" aria-hidden="true"></span></div>';
+        for (var pc = 0; pc < rows[pr].length; pc++) rowHtml += unitHtml(rows[pr][pc]);
+        html += '<div class="ls-pat-row" style="--i:' + pr + '">' +
+          '<div class="ls-pat-inner" style="animation-delay:' + (pr * 55) + 'ms">' + rowHtml + '</div>' +
+          '</div>';
       }
       html += '</div>';
       els.stage.innerHTML = html;
-      makeUnitEls(els.stage.querySelector('.ls-pat-wrap'), units);
+      var patEl = els.stage.querySelector('.ls-pat');
+      makeUnitEls(patEl, units);
+      view.rowEls = patEl ? Array.prototype.slice.call(patEl.querySelectorAll('.ls-pat-row')) : null;
     }
   }
 
   function updateUnitEls(progress) {
     if (!view.units.length || !view.unitEls.length) return;
     var res = progressToUnit(view.units, progress);
-    var active = res.idx, partial = res.partial;
-    for (var i = 0; i < view.unitEls.length; i++) {
+    var active = res.idx;
+    var n = Math.min(view.units.length, view.unitEls.length);
+    for (var i = 0; i < n; i++) {
       var node = view.unitEls[i];
-      var u = view.units[i];
-      if (!node || !u || u.space) continue;
       var st = view.unitState[i];
-      var p = 0, cls = '';
-      if (i < active) { p = 1; cls = 'done'; }
-      else if (i === active) { p = partial; cls = 'active'; }
-      if (st.p !== p) {
-        st.p = p;
-        node.style.setProperty('--u-p', (p * 100).toFixed(1) + '%');
-      }
+      if (!node || !st) continue;
+      var cls = '';
+      if (active >= 0) cls = i < active ? 'done' : (i === active ? 'active' : '');
       if (st.cls !== cls) {
         if (st.cls) node.classList.remove(st.cls);
         if (cls) node.classList.add(cls);
         st.cls = cls;
-        var par = node.parentElement;
-        if (par && par.classList && par.classList.contains('ls-cad-item')) par.classList.toggle('active', cls === 'active');
+        var cad = node.closest ? node.closest('.ls-cad-item') : null;
+        if (cad) cad.classList.toggle('active', cls === 'active');
+      }
+    }
+    if (view.rowEls && view.rowEls.length && active !== view.activeRow) {
+      var activeNode = view.unitEls[active] || null;
+      var activeRow = -1;
+      if (activeNode) {
+        for (var r = 0; r < view.rowEls.length; r++) {
+          if (view.rowEls[r].contains(activeNode)) { activeRow = r; break; }
+        }
+      }
+      if (activeRow !== view.activeRow) {
+        view.activeRow = activeRow;
+        for (var q = 0; q < view.rowEls.length; q++) {
+          view.rowEls[q].classList.toggle('active', q === activeRow);
+          view.rowEls[q].classList.toggle('passed', q < activeRow);
+        }
       }
     }
     view.activeUnit = active;
-    view.activePartial = partial;
+    view.activePartial = res.partial;
+  }
+
+  function updateLikeUI() {
+    var liked = false;
+    try { liked = !!(opts.isLiked && opts.isLiked()); } catch (_) {}
+    if (lastUI.liked === liked) return;
+    lastUI.liked = liked;
+    if (els.like) {
+      els.like.classList.toggle('liked', liked);
+      els.like.setAttribute('aria-pressed', liked ? 'true' : 'false');
+      els.like.setAttribute('aria-label', liked ? '取消喜欢' : '喜欢');
+    }
   }
 
   // ======================================================================
@@ -509,6 +624,7 @@
   function syncStage(force) {
     if (!root) return;
     var track = getTrack();
+    updateLikeUI();
     if (!track) {
       if (els.title) els.title.textContent = '随听音乐';
       if (els.artist) els.artist.textContent = '还没有播放歌曲';
@@ -516,24 +632,23 @@
         view.trackId = '__none__'; view.linesRef = null; view.linesLen = 0; view.lineIdx = -2; view.theme = '';
         renderEmpty('还没有播放歌曲', false);
       }
+      updateBottomBar(0, 0, '');
       return;
     }
     var lines = getLines(track);
     var t = getTime();
     var dur = getDuration();
 
-    // 元信息（仅在变化时写 DOM）
     var title = track.title || '未知歌曲';
     var artist = track.artist || '';
     if (lastUI.title !== title) { lastUI.title = title; if (els.title) els.title.textContent = title; }
     if (lastUI.artist !== artist) { lastUI.artist = artist; if (els.artist) els.artist.textContent = artist; }
 
-    // 歌词加载中 / 无歌词
     if (!lines.length) {
       var loading = track.lyricsState === 'loading' || !track.lyricsState;
       var tip = loading ? '歌词匹配中…' : '暂无歌词 · 好好听歌';
-      if (view.trackId !== track.id || view.linesRef !== lines || view.linesLen !== 0 || force) {
-        view.trackId = track.id; view.linesRef = lines; view.linesLen = 0; view.lineIdx = -2; view.theme = '';
+      if (view.trackId !== track.id || view.linesRef !== lines || view.linesLen !== 0 || view.theme !== theme || force) {
+        view.trackId = track.id; view.linesRef = lines; view.linesLen = 0; view.lineIdx = -2; view.theme = theme;
         renderEmpty(tip, loading);
       }
       updateBottomBar(t, dur, '');
@@ -553,7 +668,7 @@
     updateBottomBar(t, dur, line.tr || '', line.text || '');
   }
 
-  function updateBottomBar(t, dur, tr, curLine) {
+  function updateBottomBar(t, dur, tr) {
     var curTxt = fmtTime(t), durTxt = fmtTime(dur);
     if (lastUI.cur !== curTxt) { lastUI.cur = curTxt; if (els.cur) els.cur.textContent = curTxt; }
     if (lastUI.dur !== durTxt) { lastUI.dur = durTxt; if (els.dur) els.dur.textContent = durTxt; }
@@ -582,7 +697,7 @@
   function stageFrame(now) {
     rafId = 0;
     if (!stageOpen) return;
-    if (now - lastFrameAt > 24) {
+    if (now - lastFrameAt > 32) {
       lastFrameAt = now;
       try { syncStage(false); } catch (_) {}
       try { syncFloatingTick(now); } catch (_) {}
@@ -607,7 +722,7 @@
     root.setAttribute('aria-hidden', 'false');
     requestAnimationFrame(function () { if (root) root.classList.add('open'); });
     view.trackId = ''; view.linesRef = null; view.theme = '';
-    lastUI.title = ''; lastUI.artist = ''; lastUI.trans = ''; lastUI.cur = ''; lastUI.dur = ''; lastUI.playing = null; lastUI.seekPct = '';
+    lastUI.title = ''; lastUI.artist = ''; lastUI.trans = ''; lastUI.cur = ''; lastUI.dur = ''; lastUI.playing = null; lastUI.seekPct = ''; lastUI.liked = null;
     startStageLoop();
     syncStage(true);
     updateFloatUI();
@@ -621,7 +736,7 @@
       root.classList.add('hidden');
       root.setAttribute('aria-hidden', 'true');
     }
-    lastUI.title = ''; lastUI.artist = ''; lastUI.trans = ''; lastUI.playing = null; lastUI.seekPct = '';
+    lastUI.title = ''; lastUI.artist = ''; lastUI.trans = ''; lastUI.playing = null; lastUI.seekPct = ''; lastUI.liked = null;
     ensureFloatTicker();
   }
   function toggle() { if (stageOpen) close(); else open(); }
@@ -974,6 +1089,8 @@
       stateEl.textContent = on ? '已开启' : '关闭';
       stateEl.classList.toggle('on', on);
     }
+    var floatSettingBtn = $('settings-float-lyric');
+    if (floatSettingBtn) floatSettingBtn.classList.toggle('on', on);
     if (els.floatBtn) {
       els.floatBtn.classList.toggle('on', on);
       if (els.floatTxt) els.floatTxt.textContent = on ? '关闭悬浮' : '悬浮歌词';

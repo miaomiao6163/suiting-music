@@ -1,31 +1,31 @@
 {
-  "tag_name": "v1.1.7",
-  "web_tag_name": "v1.1.7",
-  "name": "V1.1.7 · 随听音乐",
+  "tag_name": "v1.1.8",
+  "web_tag_name": "v1.1.8",
+  "name": "V1.1.8 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "V1.1.7 · 随听音乐：\n1. 新增 Folia 风格全屏歌词舞台（浮名 / 流光 / 心象 / 云阶 四款主题）：播放页右上角或设置 → 歌词显示进入，手机、电脑、网页版、iOS 网页统一支持，逐字高亮、进度拖动、翻译显示。\n2. 新增悬浮动态歌词（安卓 App）：首次开启引导授权「显示在其他应用上层」；切到后台后屏幕顶部显示动态歌词，可上下拖动位置、可用 × 关闭；设置里随时开关。电脑 Chrome / Edge 支持桌面置顶悬浮歌词小窗；iPhone 浏览器受系统限制，提供页内可拖动的迷你悬浮歌词条。\n3. 修复更新覆盖安装后「我的喜欢」和导入歌单变空：新增独立核心备份（安卓内部文件 + 独立 localStorage + 网页 IndexedDB 三保险），启动和覆盖更新后自动恢复喜欢、歌单与曲目信息。\n4. 全屏歌词仅渲染当前行、只更新变化的字；关闭舞台后零后台动画开销，并优化了歌词舞台与列表流畅度。",
+  "body": "V1.1.8 · 随听音乐（稳定版）：\n1. 重做四款全屏歌词（更接近 Folia 参考效果）：浮名（多行文章式层次 + 巨幅当前行 + 前后淡影）、流光（单行居中 + 奶白已唱字 + 金色当前字光晕）、心象（字符大小旋转散落成云 + 当前字金圈光晕）、云阶（阶梯错落多行 + 刻度横线 + 当前行金色）；深海军蓝背景 + 半透明蓝青几何图形（圆/环/星/三角/十字/方块）。\n2. 修复歌词舞台“一闪一闪”闪烁：不再逐帧重绘每字渐变，改为纯色状态切换 + 仅状态变化时更新；同时修复含空格歌词逐字高亮错位；舞台每帧仅做极轻量检查，不影响流畅度。\n3. 播放页排版按汽水布局调整：「喜欢」爱心移到最底部右下角拇指区，做成粉红胶囊按钮并显示「喜欢 / 已喜欢」；「全屏歌词」改为醒目金色胶囊按钮，评论移到顶部；舞台内「悬浮歌词」入口同样改为金色醒目按钮。\n4. 设置 → 歌词显示改为两张整行卡片（全屏歌词舞台 / 悬浮动态歌词），开关状态一目了然；保留首次悬浮窗授权引导、上下拖动、随时关闭。\n5. 继续保留：仅竖屏（无横屏功能）、覆盖安装保留「我的喜欢」与歌单三保险备份、安卓 / 电脑 Chrome·Edge / iPhone 网页（页内迷你悬浮条）/ 网页版全端适配，未改动分享功能。",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.1.7.apk",
-      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.7/SuiTing-Music-v1.1.7.apk",
-      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.7/SuiTing-Music-v1.1.7.apk",
-      "size": 6818352,
-      "sha256": "a7f0b9f7ea7caa4a075524b1b45c96cc5f7756e50909a9ed7f3afa54408b293b",
+      "name": "SuiTing-Music-v1.1.8.apk",
+      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.8/SuiTing-Music-v1.1.8.apk",
+      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.8/SuiTing-Music-v1.1.8.apk",
+      "size": 6821476,
+      "sha256": "440e0aa2f63814dfcc8d0496c41d7b1f90371e3cd7fa4227793d17890056d8c0",
       "source": "国内可直连镜像（gh-proxy）"
     }
   ],
-  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.7/SuiTing-Music-v1.1.7.apk",
+  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.8/SuiTing-Music-v1.1.8.apk",
   "download_source": "国内可直连镜像（gh-proxy）",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.7/SuiTing-Music-v1.1.7.apk",
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.7/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.7/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.7/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.7/SuiTing-Music-v1.1.7.apk",
-    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.1.7.apk"
+    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.8/SuiTing-Music-v1.1.8.apk",
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.8/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.8/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.1.8/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.1.8/SuiTing-Music-v1.1.8.apk",
+    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.1.8.apk"
   ],
-  "size": 6818352,
-  "sha256": "a7f0b9f7ea7caa4a075524b1b45c96cc5f7756e50909a9ed7f3afa54408b293b",
+  "size": 6821476,
+  "sha256": "440e0aa2f63814dfcc8d0496c41d7b1f90371e3cd7fa4227793d17890056d8c0",
   "extract_code": ""
 }
