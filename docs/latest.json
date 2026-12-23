@@ -1,19 +1,19 @@
 {
- "tag_name": "v1.0.10",
- "web_tag_name": "v1.0.11",
- "name": "V1.0.10 · 随听音乐",
- "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.10",
- "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.11",
- "body": "1. 打开软件自动检测新版本：发现新版本立即弹窗，左边「现在更新」直接下载并安装新版本，右边「下次更新」关闭（下次打开再提醒）\n2. 安卓独占：导入弹窗支持选择 MP4 文件，按文件名、内嵌标签或封面自动匹配同名歌曲，同步汽水音乐 / 网易云音乐评论区；可手动修改匹配、切换评论来源、加载更多评论\n3. 评论区升级：每个来源首屏显示 50 条评论，支持「加载更多」，自动选择评论更多的来源（安卓 / 网页同步）\n4. 默认刷歌与视频推荐年轻化：对齐汽水音乐默认流风格，去掉老歌（安卓 / 网页同步）",
+ "tag_name": "v1.0.12",
+ "web_tag_name": "v1.0.12",
+ "name": "V1.0.12 · 随听音乐",
+ "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.12",
+ "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.12",
+ "body": "1. 网页版默认流改为 70% 汽水音乐 + 30% QQ 音乐：接入同源静态汽水曲库（每 30 分钟自动刷新），按「我的喜欢」与本次风格关键词优先挑选汽水曲目，过滤合集 / 串烧 / 老歌\n2. 网页版打开即最新版：不显示检查更新入口、不弹更新提示\n3. 网页版首屏加载优化：汽水分阶段加载、QQ 短风格关键词、跳过前置直链 HEAD 体检\n4. 安卓端保留更新提示：「下次更新」关闭后下次启动仍再次弹出；支持百度网盘链接与 .apk 直链更新\n5. 默认推荐年轻化：2026 抖音热歌、二次元电音/Funk/Phonk、氛围纯音、新中式国风、游戏高燃 BGM、说唱、日韩欧美新歌，并从「我的喜欢」学习常听风格",
  "assets": [
   {
-   "name": "随听音乐_V1.0.10.apk",
-   "browser_download_url": "https://pan.baidu.com/s/1I0ZmitP5_FI7qzDBG14DkA?pwd=dmOZ",
-   "url": "https://pan.baidu.com/s/1I0ZmitP5_FI7qzDBG14DkA?pwd=dmOZ",
-   "size": 5605694,
-   "source": "百度网盘"
+   "name": "随听音乐_V1.0.12.apk",
+   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.12/SuiTing-Music-v1.0.12.apk",
+   "url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.12/SuiTing-Music-v1.0.12.apk",
+   "size": 5612822,
+   "source": "GitHub Release"
   }
  ],
- "download_url": "https://pan.baidu.com/s/1I0ZmitP5_FI7qzDBG14DkA?pwd=dmOZ",
- "download_source": "百度网盘"
+ "download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.12/SuiTing-Music-v1.0.12.apk",
+ "download_source": "GitHub Release"
 }

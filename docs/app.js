@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.11 · app.js（安卓新版；更新源优先百度网盘链接）
+   随听音乐 V1.0.12 · app.js（安卓新版；含网页版 70% 汽水默认流修复）
    - 随听：抖音式上下滑刷歌（默认「流行」+ 打游戏 / 动感健身 / 日语），
      音源比例 70% 汽水 → 20% 网易云 → 10% 其它，按常听平台自适应；
      混入汽水视频卡（横屏播放 + 旋转动画）
@@ -15,8 +15,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.11：当前版本 & 更新检测（优先 Pages latest.json 的百度网盘下载链接，GitHub API 兜底）
-  const APP_VERSION = '1.0.11';
-  const APP_VERSION_CODE = 11;
+  const APP_VERSION = '1.0.12';
+  const APP_VERSION_CODE = 12;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -3300,7 +3300,7 @@
   }
   function openSettingsModal() {
     if (el.settings_bg_note) el.settings_bg_note.textContent = (state.settings && state.settings.likesBg) ? '当前：已使用自定义背景图（覆盖整个 App）' : '当前：默认背景';
-    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 优先读取线上更新源（百度网盘下载链接）';
+    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 优先读取线上更新源（支持网盘 / Release 直链）';
     openModal('modal-settings');
   }
   function onLikesBgPicked(e) {
