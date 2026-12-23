@@ -1,5 +1,20 @@
 # 更新日志
 
+## V1.5.2 — 2026-12-24
+
+（versionCode 10502）
+
+**问题修复**
+- 悬浮歌词颜色不生效：前端把颜色、字号、透明度、样式随实时 `update` 数据一起下发；原生 `FloatingLyricService.applyStyleFromJson()` 直接读取并刷新，`reloadStylePrefs` 改为在 payload 之前执行，样式字段最终覆盖；设置里改色立即作用于实际悬浮窗。悬浮样式按钮副标题缩短并允许换行，不再出现省略号。
+- Lattice 播放队列卡片全部叠在一起：根因是 CSS Grid 自动行高没有采用 `aspect-ratio` 高度（行高仅约 41px，而卡片实际 237px）。增加 `grid-auto-rows: max-content`、移除 `content-visibility/contain-intrinsic-size`，列间距 12px、行间距 14px，手机 2 列 / 平板 3 列 / 桌面 4–5 列，200–700 首均可正常滚动。
+- 「漫游」背景马赛克：删除 64×38 像素画布与抖动算法，重做为清晰封面 + 暗部渐变 + 柔光光晕/光带（纯 CSS 静态图层，不使用模糊滤镜），参数改为氛围强度。
+
+**默认背景**
+- 「莫奈」移到背景列表第一位并设为默认；旧默认值（空或 `latent` 隐现）一次性迁移为 `monet`，用户主动选过的其它背景保持不变。
+
+**发布信息**
+- 网页版缓存 `?v=152` / `suiting-shell-v152-1`；APK：`SuiTing-Music-v1.5.2.apk`（7569026 字节，sha256 `736cf2965552bac0165d4eb742396850693a01984275773473e6e791fff829e0`），versionCode 10502 / versionName 1.5.2。
+
 ## V1.5.1 — 2026-12-24
 
 （versionCode 10501）

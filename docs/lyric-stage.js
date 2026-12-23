@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.1 · Folia 风格全屏歌词舞台
+   随听音乐 V1.5.2 · Folia 风格全屏歌词舞台
    - 流光 / 浮名 / 心象 / 云阶 / 莫奈 / 商籁 / 绘光 七款主题（商籁为刊版排版，绘光为舞台光束）
    - 七套背景（新增自定义图片）与轻量背景参数；跟随封面自动取色
    - 播放队列拼贴（Lattice）：Metro 风封面墙 + 当前歌曲展开卡片 + 实时歌词
@@ -10,12 +10,13 @@
 (function () {
   'use strict';
 
-  var STAGE_VER = '1.5.1';
+  var STAGE_VER = '1.5.2';
   var THEME_KEY = 'suiting_lyric_theme_v1';
   var COLOR_KEY = 'suiting_lyric_stage_color_v1';
   var AUTO_COLOR_KEY = 'suiting_lyric_auto_color_v1';
   var COVER_COLOR_CACHE_KEY = 'suiting_lyric_cover_color_cache_v1';
   var BG_KEY = 'suiting_lyric_stage_bg_v1';
+  var BG_DEFAULT_SEEN_KEY = 'suiting_lyric_bg_default_v152';
   var BG_CFG_KEY = 'suiting_lyric_stage_bgcfg_v1';
   var CUSTOM_BG_KEY = 'suiting_lyric_stage_custombg_v1';
   var STAGE_CFG_KEY = 'suiting_lyric_stage_cfg_v1';
@@ -33,11 +34,11 @@
   ];
   var FLOAT_KEY = 'suiting_float_lyric_v1';
   var BG_MODES = [
+    { id: 'monet', name: '莫奈', desc: '封面斜切双色' },
     { id: 'geometric', name: '几何', desc: '圆形三角几何' },
     { id: 'sora', name: '星空', desc: '星点与星座' },
     { id: 'latent', name: '隐现', desc: '流体渐变与点阵' },
-    { id: 'monet', name: '莫奈', desc: '封面斜切双色' },
-    { id: 'nomand', name: '漫游', desc: '像素抖动封面' },
+    { id: 'nomand', name: '漫游', desc: '封面柔光氛围' },
     { id: 'still', name: '极简', desc: '纯色沉浸' },
     { id: 'custom', name: '自定义', desc: '我的图片' }
   ];
@@ -69,7 +70,7 @@
   var autoAccent = '';
   var autoAccentUrl = '';
   var coverColorCache = {};
-  var bgMode = 'latent';
+  var bgMode = 'monet';
   var bgCfg = { mask: 28, keepColor: true, pixel: 50, dots: 50, split: 57, intensity: 100 };
   var customBg = '';
   var stageCfg = { barHeight: 62, showProgress: true, showLike: true, tapHide: true, showTrans: true, transSize: 13, transOpacity: 90, showNext: true, nextSize: 12, nextOpacity: 70 };
@@ -355,7 +356,7 @@
   }
   function normalizeBg(id) {
     for (var i = 0; i < BG_MODES.length; i++) if (BG_MODES[i].id === id) return id;
-    return 'latent';
+    return 'monet';
   }
   function bgName(id) {
     for (var i = 0; i < BG_MODES.length; i++) if (BG_MODES[i].id === id) return BG_MODES[i].name;
@@ -616,7 +617,7 @@
     if (!scene) return;
     var cover = track && track.coverUrl ? String(track.coverUrl) : '';
     var fallback = 'bg/red.jpg';
-    var cfgKey = bgMode === 'nomand' ? Math.round(16 + bgCfg.pixel / 100 * 96) : '';
+    var cfgKey = bgMode === 'nomand' ? Math.round(bgCfg.intensity) : '';
     var key = bgMode + '|' + (track && track.id ? track.id : '') + '|' + cover + '|' + cfgKey + '|' + (bgMode === 'custom' ? customBg.length : 0);
     if (bgRenderedKey === key) return;
     var firstRender = !bgRenderedKey;
@@ -631,8 +632,10 @@
       var murl = cover || fallback;
       scene.innerHTML = '<img class="ls-bg-photo" src="' + escHtml(murl) + '" alt="" decoding="async" onerror="this.onerror=null;this.src=\'' + fallback + '\'"><div class="ls-monet-wash"></div><div class="ls-monet-split"></div>';
     } else if (bgMode === 'nomand') {
-      scene.innerHTML = '<canvas class="ls-bg-pixel" width="64" height="38" aria-hidden="true"></canvas><div class="ls-nomand-dots"></div><div class="ls-nomand-shade"></div>';
-      drawNomandCanvas(scene.querySelector('.ls-bg-pixel'), cover || fallback, cfgKey);
+      var rurl = cover || fallback;
+      scene.innerHTML = '<img class="ls-bg-photo ls-roam-photo" src="' + escHtml(rurl) + '" alt="" decoding="async" onerror="this.onerror=null;this.src=\'' + fallback + '\'">' +
+        '<div class="ls-roam-wash"></div><div class="ls-roam-glow g1"></div><div class="ls-roam-glow g2"></div>' +
+        '<div class="ls-roam-band b1"></div><div class="ls-roam-band b2"></div>';
     } else if (bgMode === 'custom') {
       if (customBg) scene.innerHTML = '<img class="ls-bg-photo ls-bg-custom" src="' + escHtml(customBg) + '" alt="" decoding="async">';
       else scene.innerHTML = '';
@@ -706,8 +709,7 @@
       rows += '<button type="button" class="ls-toggle-row' + (bgCfg.keepColor ? ' on' : '') + '" data-bg-toggle="keepColor"><span>保留封面原色</span><i></i></button>';
     }
     if (bgMode === 'nomand') {
-      rows += bgTuneRow('像素粒度', 'pixel', Math.round(bgCfg.pixel), 0, 100, '%');
-      rows += bgTuneRow('网点强度', 'dots', Math.round(bgCfg.dots), 0, 100, '%');
+      rows += bgTuneRow('氛围强度', 'intensity', Math.round(bgCfg.intensity), 10, 100, '%');
     }
     box.innerHTML = '<div class="ls-bg-tune-title">当前背景参数</div>' + rows;
     var upload = $('ls-bg-upload');
@@ -749,7 +751,7 @@
   function clearCustomBg() {
     customBg = '';
     try { localStorage.removeItem(CUSTOM_BG_KEY); } catch (_) {}
-    if (bgMode === 'custom') { bgMode = 'latent'; safeSet(BG_KEY, bgMode); }
+    if (bgMode === 'custom') { bgMode = 'monet'; safeSet(BG_KEY, bgMode); }
     bgRenderedKey = '';
     if (root) root.setAttribute('data-bg', bgMode);
     updateBgUI();
@@ -1931,9 +1933,18 @@
       color: normHex(floatStyle.color) || '#ffd166',
       mode: (floatStyle.mode === 'pill' || floatStyle.mode === 'big') ? floatStyle.mode : 'card'
     });
-    if (now) { clearTimeout(floatStylePushTimer); return callNative('style', payload); }
+    if (now) {
+      clearTimeout(floatStylePushTimer);
+      var res = callNative('style', payload);
+      // 双通道：样式也随实时 update 一起下发，避免个别机型 startService 的样式指令被拦截
+      try { pushNative(false, true); } catch (_) {}
+      return res;
+    }
     clearTimeout(floatStylePushTimer);
-    floatStylePushTimer = setTimeout(function () { callNative('style', payload); }, 70);
+    floatStylePushTimer = setTimeout(function () {
+      callNative('style', payload);
+      try { pushNative(false, true); } catch (_) {}
+    }, 70);
     return 'ok';
   }
   function renderFloatStyleUI() {
@@ -2511,7 +2522,11 @@
       t: Math.round(getTime() * 100) / 100,
       playing: isPlaying(),
       speed: getSpeed(),
-      duration: Math.round((getDuration() || 0) * 100) / 100
+      duration: Math.round((getDuration() || 0) * 100) / 100,
+      color: normHex(floatStyle.color) || '#ffd166',
+      font: Math.round(floatStyle.font),
+      alpha: Math.round(floatStyle.alpha),
+      mode: (floatStyle.mode === 'pill' || floatStyle.mode === 'big') ? floatStyle.mode : 'card'
     };
     if (includeLines) {
       var arr = [];
@@ -2745,7 +2760,13 @@
     loadSettings();
     theme = normalizeTheme(safeGet(THEME_KEY) || 'lumi');
     customColor = normHex(safeGet(COLOR_KEY) || '');
-    bgMode = normalizeBg(safeGet(BG_KEY) || 'latent');
+    var savedBg = safeGet(BG_KEY);
+    if (safeGet(BG_DEFAULT_SEEN_KEY) !== '1') {
+      // V1.5.2：「莫奈」设为新的默认全屏歌词背景；仅迁移旧默认值（空 / 隐现），保留用户主动选过的其它背景
+      if (!savedBg || savedBg === 'latent') { savedBg = 'monet'; safeSet(BG_KEY, 'monet'); }
+      safeSet(BG_DEFAULT_SEEN_KEY, '1');
+    }
+    bgMode = normalizeBg(savedBg || 'monet');
     buildRoot();
     applyAccentVars();
     updateBgUI();
