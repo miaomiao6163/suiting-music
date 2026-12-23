@@ -1,10 +1,10 @@
 /* 随听音乐 · Service Worker：只缓存 App 壳（同源静态文件），API / 代理 / 音视频一律直连 */
-const CACHE = 'suiting-shell-v119-1';
+const CACHE = 'suiting-shell-v120-1';
 const SHELL = [
-  './', './index.html', './style.css?v=119', './platform.js?v=119',
-  './sources.js?v=119', './localmedia.js?v=119', './app.js?v=119', './manifest.webmanifest',
+  './', './index.html', './style.css?v=120', './platform.js?v=120',
+  './sources.js?v=120', './localmedia.js?v=120', './app.js?v=120', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-1024.png',
-  './icons/apple-touch-icon.png', './icons/favicon-32.png'
+  './icons/apple-touch-icon.png', './icons/favicon-32.png', './bg/red.jpg?v=120'
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.match(req).then((hit) => {
     if (hit) return hit;
     return fetch(req).then((res) => {
-      if (res && res.ok && (u.pathname.endsWith('.js') || u.pathname.endsWith('.css') || u.pathname.endsWith('.png') || u.pathname.endsWith('.webmanifest'))) {
+      if (res && res.ok && (u.pathname.endsWith('.js') || u.pathname.endsWith('.css') || u.pathname.endsWith('.png') || u.pathname.endsWith('.jpg') || u.pathname.endsWith('.webmanifest'))) {
         try { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); } catch (_) {}
       }
       return res;

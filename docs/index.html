@@ -17,7 +17,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <link rel="stylesheet" href="style.css?v=119" />
+  <link rel="stylesheet" href="style.css?v=120" />
   <style>html,body{background:#000;}</style>
 </head>
 <body>
@@ -163,7 +163,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.0.17</div>
+        <div class="mine-foot">随听音乐 · V1.0.18</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -465,8 +465,29 @@
           <span>更换 App 背景图<span class="opt-sub">从手机相册选一张图片，铺满整个 App（随听 / 搜索 / 我的 / 播放页）</span></span>
           <span class="opt-arrow">›</span>
         </button>
+        <div class="bg-preset-wrap" id="settings-bg-presets">
+          <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
+          <div class="bg-preset-grid">
+            <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
+              <span class="bg-preset-thumb"><img src="bg/red.jpg?v=120" alt="绯红" loading="lazy" decoding="async"></span>
+              <span class="bg-preset-name">绯红 · 默认</span>
+            </button>
+            <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
+              <span class="bg-preset-thumb"><img src="bg/miku.jpg?v=120" alt="初音未来" loading="lazy" decoding="async"></span>
+              <span class="bg-preset-name">初音未来</span>
+            </button>
+            <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
+              <span class="bg-preset-thumb"><img src="bg/star.jpg?v=120" alt="星空" loading="lazy" decoding="async"></span>
+              <span class="bg-preset-name">星空</span>
+            </button>
+            <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
+              <span class="bg-preset-thumb bg-preset-system"><span class="bg-system-orb"></span></span>
+              <span class="bg-preset-name">系统默认</span>
+            </button>
+          </div>
+        </div>
         <button type="button" class="sheet-option" id="settings-bg-reset">
-          <span>恢复默认背景</span>
+          <span>恢复默认背景（绯红）<span class="opt-sub">切回系统自带的第一款默认背景图</span></span>
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-feed-source">
@@ -478,7 +499,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.17 · 应用内直链下载更新（进度条 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.18 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -649,9 +670,9 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="platform.js?v=119"></script>
-  <script src="sources.js?v=119"></script>
-  <script src="localmedia.js?v=119"></script>
-  <script src="app.js?v=119"></script>
+  <script src="platform.js?v=120"></script>
+  <script src="sources.js?v=120"></script>
+  <script src="localmedia.js?v=120"></script>
+  <script src="app.js?v=120"></script>
 </body>
 </html>

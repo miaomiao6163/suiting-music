@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.17 · app.js（汽水歌单播放修复 + 应用内更新进度/后台下载 + 分享入口）
+   随听音乐 V1.0.18 · app.js（高速多线路后台更新 + 四款精选背景 + 汽水歌单播放修复）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -13,9 +13,9 @@
   const S = window.SuitingSources;
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
-  // V1.0.17：当前版本 & 更新检测（Pages latest.json 的 APK 直链，应用内下载 + 进度条/速度 + 隐藏后台 + 通知栏进度）
-  const APP_VERSION = '1.0.17';
-  const APP_VERSION_CODE = 17;
+  // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
+  const APP_VERSION = '1.0.18';
+  const APP_VERSION_CODE = 18;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -340,7 +340,7 @@
     blocked: [],
     taste: { artists: {}, titles: {}, sourcePlays: {} },
 
-    settings: { likesBg: '', speed: 1, feedPlatform: 'qishui' },
+    settings: { likesBg: 'preset:red', speed: 1, feedPlatform: 'qishui' },
     hotCharts: {},
     hotChartAt: {},
     videoMode: false,
@@ -374,7 +374,7 @@
       'modal-import', 'import-input', 'import-target', 'import-new-name-row', 'import-new-name', 'import-status', 'import-confirm',
       'modal-addto', 'addto-list', 'addto-new',
       'modal-quality', 'quality-options', 'modal-pdmore', 'pdmore-title', 'pdmore-rename', 'pdmore-delete',
-      'toast', 'splash', 'btn-settings', 'modal-settings', 'settings-bg-pick', 'settings-bg-reset', 'settings-bg-note', 'settings-bg-file',
+      'toast', 'splash', 'btn-settings', 'modal-settings', 'settings-bg-pick', 'settings-bg-reset', 'settings-bg-note', 'settings-bg-file', 'settings-bg-presets',
       'modal-comments', 'comments-title', 'comments-list', 'modal-share', 'share-title', 'share-copy', 'share-wechat', 'share-qq',
       'player-comments', 'player-more',
       'modal-more', 'more-title', 'more-addto', 'more-ringtone', 'more-mode', 'more-mode-val', 'more-speed', 'more-speed-val',
@@ -549,7 +549,7 @@
         state.feedIndex.video = 0;
         state.feedPoolAt.video = 0;
       }
-      if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: String(raw.settings.likesBg || ''), speed: normalizeSpeed(raw.settings.speed), feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(raw.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(raw.settings.feedPlatform) ? raw.settings.feedPlatform : 'qishui') };
+      if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: normalizeBgSetting(raw.settings.likesBg), speed: normalizeSpeed(raw.settings.speed), feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(raw.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(raw.settings.feedPlatform) ? raw.settings.feedPlatform : 'qishui') };
       if (Array.isArray(raw.searchHistory)) state.searchHistory = raw.searchHistory.filter(Boolean).slice(0, 12);
       if (Array.isArray(raw.queue)) state.queue = raw.queue.filter(Boolean);
       state.queueIndex = Number.isInteger(raw.queueIndex) ? raw.queueIndex : -1;
@@ -3351,25 +3351,73 @@
   // V1.0.8：分享面板（复制链接 / 微信好友 / 微信朋友圈 / QQ好友 / QQ空间 / 新浪微博）
 
   // —— 设置（我的右上角齿轮）：App 全局背景图（覆盖 随听 / 搜索 / 我的 / 播放页 / 歌单页 整个 App）——
+  // V1.0.18：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
+  const BG_PRESET_URLS = { red: 'bg/red.jpg?v=120', miku: 'bg/miku.jpg?v=120', star: 'bg/star.jpg?v=120' };
+  const BG_PRESET_NAMES = { red: '绯红（默认）', miku: '初音未来', star: '星空', system: '系统默认' };
+  function normalizeBgSetting(v) {
+    const s0 = String(v == null ? '' : v);
+    if (s0 === 'preset:system') return 'preset:system';
+    const m = s0.match(/^preset:(red|miku|star)$/);
+    if (m) return s0;
+    if (/^(data:image\/|blob:|https?:\/\/)/i.test(s0)) return s0;
+    // 旧版默认（空字符串）与首次启动：统一使用绯红默认背景
+    return 'preset:red';
+  }
+  function bgCurrentValue() {
+    return normalizeBgSetting(state.settings && state.settings.likesBg);
+  }
+  function bgDisplayText(val) {
+    const v = normalizeBgSetting(val);
+    const m = v.match(/^preset:(red|miku|star|system)$/);
+    if (m) return '当前：' + BG_PRESET_NAMES[m[1]] + (m[1] === 'system' ? '' : '（覆盖整个 App，高清无水印）');
+    return '当前：相册自定义背景（覆盖整个 App）';
+  }
+  function updateBgPresetUI() {
+    if (!el.settings_bg_presets) return;
+    const cur = bgCurrentValue();
+    let key = 'custom';
+    const m = cur.match(/^preset:(red|miku|star|system)$/);
+    if (m) key = m[1];
+    try {
+      el.settings_bg_presets.querySelectorAll('[data-bg-preset]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.bgPreset === key);
+      });
+    } catch (_) {}
+  }
   function applyLikesBg() {
-    const bg = (state.settings && state.settings.likesBg) || '';
+    const raw = bgCurrentValue();
+    if (state.settings) state.settings.likesBg = raw;
+    const m = raw.match(/^preset:(red|miku|star|system)$/);
+    const key = m ? m[1] : 'custom';
+    const url = m ? (BG_PRESET_URLS[key] || '') : raw;
     try {
       const rootEl = document.documentElement;
-      if (bg) {
-        rootEl.style.setProperty('--app-bg-img', 'url("' + String(bg).replace(/"/g, '%22') + '")');
+      if (url) {
+        rootEl.style.setProperty('--app-bg-img', 'url("' + String(url).replace(/"/g, '%22') + '")');
         document.body.classList.add('has-app-bg');
       } else {
         rootEl.style.removeProperty('--app-bg-img');
         document.body.classList.remove('has-app-bg');
       }
+      document.body.dataset.bgPreset = key;
     } catch (_) {}
+    updateBgPresetUI();
+    if (el.settings_bg_note) el.settings_bg_note.textContent = bgDisplayText(raw);
     // 旧版只给「我的喜欢」卡片铺图；V1.0.7 起改为整页背景，卡片不再单独铺图（保留半透明质感）
     const card = el.mine_likes;
     if (card) { card.classList.remove('has-bg'); card.style.backgroundImage = ''; }
   }
+  function setBgPreset(key) {
+    if (!['red', 'miku', 'star', 'system'].includes(key)) return;
+    state.settings.likesBg = 'preset:' + key;
+    applyLikesBg();
+    schedulePersist();
+    toast(key === 'system' ? '已切换为系统默认背景' : ('已切换背景：' + BG_PRESET_NAMES[key]));
+  }
   function openSettingsModal() {
-    if (el.settings_bg_note) el.settings_bg_note.textContent = (state.settings && state.settings.likesBg) ? '当前：已使用自定义背景图（覆盖整个 App）' : '当前：默认背景';
-    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 应用内直链更新（进度条 + 自动安装）';
+    if (el.settings_bg_note) el.settings_bg_note.textContent = bgDisplayText(bgCurrentValue());
+    updateBgPresetUI();
+    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 应用内高速多线路下载更新（进度条 + 后台 + 自动安装）';
     try { renderUpdateUI(); } catch (_) {}
     const opt = feedSourceOption(state.settings && state.settings.feedPlatform);
     if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
@@ -3420,7 +3468,7 @@
           state.settings.likesBg = dataUrl;
           applyLikesBg();
           schedulePersist();
-          if (el.settings_bg_note) el.settings_bg_note.textContent = '当前：已使用自定义背景图（覆盖整个 App）';
+          if (el.settings_bg_note) el.settings_bg_note.textContent = '当前：相册自定义背景（覆盖整个 App）';
           toast('已更换 App 背景图');
         } catch (_) { toast('图片处理失败，换一张试试'); }
       };
@@ -3431,11 +3479,10 @@
     reader.readAsDataURL(file);
   }
   function resetLikesBg() {
-    state.settings.likesBg = '';
+    state.settings.likesBg = 'preset:red';
     applyLikesBg();
     schedulePersist();
-    if (el.settings_bg_note) el.settings_bg_note.textContent = '当前：默认背景';
-    toast('已恢复默认背景');
+    toast('已恢复默认背景（绯红）');
   }
 
   // =========================================================================
@@ -3496,10 +3543,10 @@
     } catch (_) {}
     return null;
   }
-  // V1.0.17：应用内下载（原生 DownloadManager + 轮询进度 + 隐藏后台 + 悬浮条 + 设置·我的下载 + 通知栏进度）
+  // V1.0.18：应用内高速下载（原生多源多线程 + 前台服务后台下载 + 通知栏进度/速度 + 悬浮条 + 设置·我的下载）
   const UPDATE_META_KEY = 'suiting-update-dl-meta';
   let _updatePollTimer = 0;
-  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false };
+  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '' };
   function stopUpdatePolling() {
     if (_updatePollTimer) { clearInterval(_updatePollTimer); _updatePollTimer = 0; }
   }
@@ -3552,8 +3599,9 @@
     const pct = Math.max(0, Math.min(100, Number(d.pct) || 0));
     const sizeTxt = d.total > 0 ? (fmtUpdateMB(d.downloaded) + ' / ' + fmtUpdateMB(d.total) + ' MB') : (d.downloaded > 0 ? (fmtUpdateMB(d.downloaded) + ' MB') : '');
     const speedTxt = d.active && d.speed > 0 ? fmtUpdateSpeed(d.speed) : '';
-    const subText = d.active ? ([sizeTxt, speedTxt].filter(Boolean).join(' · ') || '应用内下载，完成后自动打开安装器') : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? '请检查网络后重试' : ''));
-    const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : ((d.status === 1 || d.status === 0) ? '准备下载…' : ('正在下载 V' + (d.tag || ''))));
+    const lineTxt = d.active && d.mirrors > 0 ? (d.mirrors + ' 线路加速') : '';
+    const subText = d.active ? ([sizeTxt, speedTxt, lineTxt].filter(Boolean).join(' · ') || '正在连接最快下载线路…') : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? (d.error || '请检查网络后重试') : ''));
+    const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : ((d.status === 1 || d.status === 0) ? '正在连接最快线路…' : ('正在高速下载 V' + (d.tag || ''))));
     const showProgress = hasTask && (d.active || d.ready || d.failed);
     const showTask = hasTask && showProgress;
 
@@ -3569,12 +3617,12 @@
         else if (d.active) { el.update_go.textContent = '下载中 ' + pct + '%'; el.update_go.disabled = true; }
         else { el.update_go.textContent = '重新下载'; el.update_go.disabled = false; }
       }
-      if (el.update_later) el.update_later.textContent = d.active ? '隐藏' : '关闭';
+      if (el.update_later) el.update_later.textContent = d.active ? '放到后台下载' : '关闭';
       if (el.update_status) {
         el.update_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
         el.update_status.textContent = d.active
-          ? '正在应用内下载，可点「隐藏」转到后台；通知栏和「设置 → 我的下载」都能查看进度。'
-          : (d.ready ? '新版本已下载完成，覆盖安装即可，数据不丢。' : '应用内下载失败，请检查网络后重试。');
+          ? '16 线程多线路高速下载中；点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
+          : (d.ready ? '新版本已下载完成，覆盖安装即可，数据不丢。' : ('应用内下载失败：' + (d.error || '请检查网络后重试')));
       }
     }
 
@@ -3589,8 +3637,8 @@
     if (el.dl_status) {
       el.dl_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
       el.dl_status.textContent = d.active
-        ? '下载进行中，可关闭本窗口或退到后台，下载不会中断。'
-        : (d.ready ? '新版本已下载完成，点击「打开安装包」立即安装。' : (d.failed ? '下载失败，请检查网络后重试。' : '暂无进行中的下载任务。'));
+        ? ('高速下载进行中' + (d.mirrors > 0 ? (' · ' + d.mirrors + ' 条线路并行') : '') + '，可返回继续听歌，下载不会中断。')
+        : (d.ready ? '新版本已下载完成，点击「打开安装包」立即安装。' : (d.failed ? ('下载失败：' + (d.error || '请检查网络后重试')) : '暂无进行中的下载任务。'));
     }
     if (el.dl_progress) el.dl_progress.classList.toggle('hidden', !showProgress);
     if (el.dl_progress_text) el.dl_progress_text.textContent = titleText;
@@ -3642,9 +3690,15 @@
     _updateDl.status = status;
     _updateDl.downloaded = downloaded;
     if (total > 0) _updateDl.total = total;
+    _updateDl.mirrors = Math.max(0, Number(st.mirrors || 0) || 0);
+    _updateDl.engine = String(st.engine || _updateDl.engine || '');
+    _updateDl.error = String(st.error || '');
+    const nativeSpeed = Math.max(0, Number(st.speed || 0) || 0);
     const now = Date.now();
     if (status === 2 && downloaded > 0) {
-      if (_updateDl.lastAt) {
+      if (nativeSpeed > 0) {
+        _updateDl.speed = nativeSpeed;
+      } else if (_updateDl.lastAt) {
         const dt = (now - _updateDl.lastAt) / 1000;
         if (dt > 0.2) {
           const inst = Math.max(0, (downloaded - _updateDl.lastBytes) / dt);
@@ -3653,6 +3707,8 @@
       }
       _updateDl.lastBytes = downloaded;
       _updateDl.lastAt = now;
+    } else if (status === 1) {
+      _updateDl.speed = nativeSpeed || 0;
     } else if (status === 4) {
       _updateDl.speed = 0;
     }
@@ -3661,16 +3717,17 @@
       _updateDl.active = false; _updateDl.complete = true; _updateDl.ready = true; _updateDl.failed = false; _updateDl.pct = 100;
       if (_updateDl.total > 0) _updateDl.downloaded = _updateDl.total;
       stopUpdatePolling();
-      // 下载完成立即拉起系统安装器（App 在前台时可直接拉起；后台由 ApkDownloadReceiver / 通知栏兜底）
+      // 下载完成立即弹出系统安装器（App 在前台自动拉起；后台时点通知栏或回到 App 自动拉起）
       if (justFinished && !_updateDl.installRequested) {
         _updateDl.installRequested = true;
         setTimeout(() => { try { requestNativeInstall(); } catch (_) {} }, 450);
       }
     } else if (status === 16) {
-      _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true; stopUpdatePolling();
+      _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true; _updateDl.speed = 0; stopUpdatePolling();
     } else if (status === 1 || status === 2 || status === 4) {
       _updateDl.active = true; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = false;
-      _updateDl.pct = _updateDl.total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / _updateDl.total))) : (_updateDl.pct || 0);
+      if (status === 1 && total === 0) _updateDl.pct = 0;
+      else _updateDl.pct = _updateDl.total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / _updateDl.total))) : (_updateDl.pct || 0);
     }
     renderUpdateUI();
     return true;
@@ -3696,7 +3753,7 @@
     _updateDl = {
       active: status === 1 || status === 2 || status === 4,
       complete: status === 8, ready: status === 8, failed: status === 16,
-      lastBytes: downloaded, lastAt: 0, speed: 0, startedAt: Date.now(),
+      lastBytes: downloaded, lastAt: 0, speed: 0, mirrors: Number(st.mirrors || 0) || 0, engine: String(st.engine || ''), error: String(st.error || ''), startedAt: Date.now(),
       apkName: meta.apkName || ('SuiTing-Music-v' + meta.tag + '.apk'),
       tag: String(meta.tag), url: meta.url || '',
       downloaded: (status === 8 && total > 0) ? total : downloaded,
@@ -3727,18 +3784,47 @@
     if (cmpVer(meta.tag, APP_VERSION) <= 0) { clearUpdateMeta(); return; }
     adoptNativeState(meta);
   }
-  function startInAppUpdateDownload(url, apkName, tag) {
-    if (!window.AndroidNative || typeof window.AndroidNative.downloadApk !== 'function') return false;
+  function buildUpdateMirrors(tag, apkName, extra) {
+    const t = String(tag || '').replace(/^v/i, '');
+    const list = [];
+    const add = (u) => { u = String(u || '').trim(); if (/^https?:\/\//i.test(u) && !list.includes(u)) list.push(u); };
+    const rel = _latestRelease || {};
+    const em = extra && extra.mirrors;
+    if (Array.isArray(em)) em.forEach(add); else if (typeof em === 'string') em.split(/[\r\n,]+/).forEach(add);
+    if (Array.isArray(rel.mirrors)) rel.mirrors.forEach(add); else if (typeof rel.mirrors === 'string') rel.mirrors.split(/[\r\n,]+/).forEach(add);
+    if (t) {
+      const js = '/gh/' + UPDATE_REPO + '@v' + t + '/docs/download/SuiTing-Music-latest.apk';
+      add('https://gcore.jsdelivr.net' + js);
+      add('https://fastly.jsdelivr.net' + js);
+      add('https://cdn.jsdelivr.net' + js);
+      const gh = 'https://github.com/' + UPDATE_REPO + '/releases/download/v' + t + '/' + (apkName || ('SuiTing-Music-v' + t + '.apk'));
+      add(gh);
+      add('https://gh-proxy.com/' + gh);
+    }
+    return list;
+  }
+  function startInAppUpdateDownload(url, apkName, tag, extra) {
+    const canFast = window.AndroidNative && typeof window.AndroidNative.startFastUpdate === 'function';
+    const canLegacy = window.AndroidNative && typeof window.AndroidNative.downloadApk === 'function';
+    if (!canFast && !canLegacy) return false;
     if (!/\.apk(\?|$)/i.test(String(url))) return false;
     stopUpdatePolling();
-    const meta = { url: String(url), apkName: String(apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk')), tag: String(tag || '') };
+    const rel = _latestRelease || {};
+    const finalName = String(apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk'));
+    const mirrors = buildUpdateMirrors(tag, finalName, extra);
+    const primary = String(url);
+    if (!mirrors.includes(primary)) mirrors.push(primary);
+    const expectedSha = String((extra && extra.sha256) || rel.sha256 || (rel.assets && rel.assets[0] && rel.assets[0].sha256) || '');
+    const expectedSize = String((extra && extra.size) || rel.size || (rel.assets && rel.assets[0] && rel.assets[0].size) || '');
+    const meta = { url: primary, apkName: finalName, tag: String(tag || ''), mirrors, sha256: expectedSha, size: expectedSize };
     saveUpdateMeta(meta);
-    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false };
+    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: canFast ? 'fast' : 'legacy', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: 1, installRequested: false };
     renderUpdateUI();
     try {
-      window.AndroidNative.downloadApk(meta.url, meta.apkName);
+      if (canFast) window.AndroidNative.startFastUpdate(meta.url, meta.apkName, mirrors.join('\n'), expectedSha, expectedSize);
+      else window.AndroidNative.downloadApk(meta.url, meta.apkName);
     } catch (_) {
-      _updateDl.active = false; _updateDl.failed = true; stopUpdatePolling(); renderUpdateUI();
+      _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
       return true;
     }
     startUpdateProgressPolling();
@@ -3749,6 +3835,7 @@
     let url = String(meta.url || '');
     let tag = String(meta.tag || '');
     let apkName = String(meta.apkName || '');
+    let extra = { mirrors: meta.mirrors, sha256: meta.sha256, size: meta.size };
     const rel = _latestRelease;
     if ((!url || !/\.apk(\?|$)/i.test(url)) && rel) {
       const assets = Array.isArray(rel.assets) ? rel.assets : [];
@@ -3757,9 +3844,10 @@
       url = String(rel.download_url || (apk && (apk.browser_download_url || apk.url)) || htmlUrl || '');
       tag = String(rel.tag_name || '').replace(/^v/i, '') || tag;
       apkName = (apk && apk.name) || apkName || ('SuiTing-Music-v' + tag + '.apk');
+      extra = { mirrors: rel.mirrors, sha256: rel.sha256 || (apk && apk.sha256) || '', size: rel.size || (apk && apk.size) || '' };
     }
     if (!url || !/\.apk(\?|$)/i.test(url)) return false;
-    return startInAppUpdateDownload(url, apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk'), tag);
+    return startInAppUpdateDownload(url, apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk'), tag, extra);
   }
   function openMyDownloadsModal() {
     if (window.AndroidNative) {
@@ -3794,7 +3882,7 @@
       if (el.update_later) el.update_later.textContent = '下次更新';
       if (el.update_status) {
         const P = window.SuiTingPlatform || {};
-        let tip = '点「现在更新」会在软件内直接下载并显示进度条和速度；下载中可点「隐藏」转到后台，通知栏和「设置 → 我的下载」都能查看进度，下载完成自动打开安装器。点「下次更新」下次打开软件会再提醒。';
+        let tip = '点「现在更新」会用 16 线程 + 多条高速线路在软件内直接下载，实时显示进度条、速度和线路数；下载中点「放到后台下载」可继续听歌，通知栏、底部悬浮条和「设置 → 我的下载」都能查看进度，下载完成自动弹出安装器。点「下次更新」下次打开软件会再提醒。';
         if (P.isWeb) tip = '网页版：打开即最新，不提示更新。';
         else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
         el.update_status.textContent = tip;
@@ -3850,7 +3938,7 @@
       // 应用内直接下载 APK，进度条显示在当前弹窗 / 悬浮条 / 通知栏 / 我的下载
       const apkName = (apk && apk.name) || ('SuiTing-Music-v' + tag + '.apk');
       try { localStorage.setItem('suiting-update-dl-tag', tag); } catch (_) {}
-      if (startInAppUpdateDownload(target, apkName, tag)) return;
+      if (startInAppUpdateDownload(target, apkName, tag, { mirrors: rel.mirrors, sha256: rel.sha256 || (apk && apk.sha256) || '', size: rel.size || (apk && apk.size) || '' })) return;
       // 非 .apk 旧链接兜底（正常配置不会走到）
       if (window.AndroidNative.openExternal) {
         try { window.AndroidNative.openExternal(String(target)); } catch (_) {}
@@ -5247,6 +5335,10 @@
     el.settings_bg_pick.addEventListener('click', () => { try { el.settings_bg_file.click(); } catch (_) {} });
     el.settings_bg_reset.addEventListener('click', resetLikesBg);
     el.settings_bg_file.addEventListener('change', onLikesBgPicked);
+    if (el.settings_bg_presets) el.settings_bg_presets.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-bg-preset]');
+      if (btn) setBgPreset(btn.dataset.bgPreset);
+    });
     if (el.settings_feed_source) el.settings_feed_source.addEventListener('click', openFeedSourceModal);
     if (el.feed_source_options) el.feed_source_options.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-feed-source]');
@@ -5258,8 +5350,11 @@
     if (el.dl_action) el.dl_action.addEventListener('click', doMyDownloadAction);
     if (el.dl_floating) el.dl_floating.addEventListener('click', openMyDownloadsModal);
     if (el.update_later) el.update_later.addEventListener('click', () => {
-      // 下载中点击「隐藏」：只关闭弹窗，下载继续；底部悬浮条 / 通知栏 / 设置·我的下载 均可查看进度
-      if (_updateDl.active) renderUpdateUI();
+      // V1.0.18：下载中点「放到后台下载」→ 关闭更新弹窗和设置弹窗，回到 App 可继续听歌；下载在后台继续
+      if (_updateDl.active) {
+        try { closeModal('modal-update'); closeModal('modal-settings'); } catch (_) {}
+        renderUpdateUI();
+      }
     });
 
     // ---- 播放页：播放键左侧「☰ 更多」/ 右侧「评论」
