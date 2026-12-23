@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.0';
-  const APP_VERSION_CODE = 10500;
+  const APP_VERSION = '1.5.1';
+  const APP_VERSION_CODE = 10501;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -1261,7 +1261,7 @@
         });
       }
     } catch (_) {}
-    if (hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
+    if (!track.isVideo && hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
     if (opts.manual && track.source) bumpSourcePlay(track.source);
     schedulePersist();
   }
@@ -1497,11 +1497,12 @@
   let lyricActiveIndex = -1;
 
   function hasLyricsSource(track) {
-    if (!track) return false;
+    if (!track || track.isVideo) return false;
     if (!track.isLocal) return true;
     return Array.isArray(track.candidates) && track.candidates.length > 0;
   }
   async function loadLyricsFor(track) {
+    if (!track || track.isVideo) return;
     if (!hasLyricsSource(track)) return;
     if (track.lyricsState === 'loading') return;
     track.lyricsState = 'loading';
@@ -1528,6 +1529,10 @@
     lyricLineEls = null;
     lyricActiveIndex = -1;
     if (!track) { box.innerHTML = ''; return; }
+    if (track.isVideo) {
+      box.innerHTML = '<div class="lyrics-placeholder"><div>视频音乐 · 暂无歌词</div></div>';
+      return;
+    }
     const lines = track.lyrics || [];
     if (lines.length) {
       let html = '';
@@ -3822,7 +3827,7 @@
     } catch (_) {}
     return null;
   }
-  // V1.5.0：应用内高速下载（原生 8 线程分段 + 多线路实测选速 + 实时进度/速度 + 悬浮条 + 设置·我的下载）
+  // V1.5.1：应用内高速下载（原生 8 线程分段 + 多线路实测选速 + 实时进度/速度 + 悬浮条 + 设置·我的下载）
   const UPDATE_META_KEY = 'suiting-update-dl-meta';
   let _updatePollTimer = 0;
   let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '', mirrorList: [], mirrorIndex: 0, attemptAt: 0, lastProgressAt: 0, browserFallbackOpened: false, probing: false };

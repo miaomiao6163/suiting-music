@@ -811,8 +811,9 @@ body.has-app-bg .dock {
 body.has-app-bg .sheet-card { background: rgba(18, 18, 26, .9); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
 body.has-app-bg .modal-card { background: rgba(18, 18, 26, .92); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
 body.has-app-bg .sheet-page {
-  background: linear-gradient(rgba(6, 6, 10, .52), rgba(6, 6, 10, .78)), var(--app-bg-img);
-  background-size: cover; background-position: var(--app-bg-pos, center);
+  background-color: #07070b;
+  background-image: linear-gradient(rgba(6, 6, 10, .52), rgba(6, 6, 10, .78)), var(--app-bg-img);
+  background-size: cover; background-position: var(--app-bg-pos, center); background-repeat: no-repeat;
 }
 body.has-app-bg .player {
   background-color: #07070b;
