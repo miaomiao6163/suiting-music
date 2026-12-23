@@ -3374,6 +3374,7 @@
     return supportsWebpBg() ? p.webp : p.jpg;
   }
   const _bgPresetImgs = {};
+  const _bgPresetDecoded = {};
   function loadBgPresetImage(key) {
     if (_bgPresetImgs[key]) return _bgPresetImgs[key].p;
     const url = bgPresetAssetUrl(key);
@@ -3381,7 +3382,7 @@
     img.decoding = 'async';
     const p = new Promise((resolve) => {
       let done = false;
-      const finish = () => { if (done) return; done = true; resolve(img); };
+      const finish = () => { if (done) return; done = true; _bgPresetDecoded[key] = true; resolve(img); };
       img.onload = () => { try { if (img.decode) img.decode().then(finish, finish); else finish(); } catch (_) { finish(); } };
       img.onerror = finish;
       img.src = url;
@@ -3453,10 +3454,18 @@
   }
   function setBgPreset(key) {
     if (!['red', 'miku', 'star', 'system'].includes(key)) return;
-    try { if (key !== 'system') loadBgPresetImage(key); } catch (_) {}
     state.settings.likesBg = 'preset:' + key;
-    applyLikesBg();
     schedulePersist();
+    // V1.1.1：目标背景解码完成后才整张替换，避免出现半张/模糊/黑块；已预解码则瞬间直接切换
+    if (key === 'system' || _bgPresetDecoded[key]) {
+      applyLikesBg();
+    } else {
+      updateBgPresetUI();
+      if (el.settings_bg_note) el.settings_bg_note.textContent = bgDisplayText(state.settings.likesBg);
+      loadBgPresetImage(key).then(() => {
+        if (bgCurrentValue() === 'preset:' + key) applyLikesBg();
+      });
+    }
     toast(key === 'system' ? '已切换为系统默认背景' : ('已切换背景：' + BG_PRESET_NAMES[key]));
   }
   function openSettingsModal() {
@@ -5922,8 +5931,8 @@
       setTimeout(() => { refreshWebDownloads().then(() => { if (state.view === 'mine') renderDownloadPanes(); }); }, 0);
     }
 
-    // V1.1.1：三张高清背景全部预解码完成后再收起开屏（最短 120ms，最长等 4.2s 兜底）
-    // 这样首屏一出现就是完整清晰背景；点切换其他背景也直接出高清图，不再先糊后清、底部黑块
+    // V1.1.1：开屏等当前默认背景解码完成就收起（另两张继续后台预加载）；首屏即完整清晰背景，不先糊后清/不黑块
+    // 切换其他背景时如果刚好还没解码完，也会等解码完成再整张替换，绝不显示半成品
     const splash = $('splash');
     if (splash) {
       let dismissed = false;
@@ -5932,13 +5941,14 @@
         dismissed = true;
         requestAnimationFrame(() => requestAnimationFrame(() => {
           splash.classList.add('out');
-          setTimeout(() => { try { if (splash.parentNode) splash.parentNode.removeChild(splash); } catch (_) {} }, 220);
+          setTimeout(() => { try { if (splash.parentNode) splash.parentNode.removeChild(splash); } catch (_) {} }, 190);
         }));
       };
       const minDelay = new Promise((r) => setTimeout(r, 120));
       const maxWait = new Promise((r) => setTimeout(r, 4200));
-      const ready = _bgAllReadyP || preloadAllBgPresets();
-      Promise.race([Promise.all([minDelay, ready]).then(() => true), maxWait]).then(dismissSplash);
+      const curSel = bgCurrentValue().match(/^preset:(red|miku|star)$/);
+      const readyFirst = curSel ? loadBgPresetImage(curSel[1]) : Promise.resolve();
+      Promise.race([Promise.all([minDelay, readyFirst]).then(() => true), maxWait]).then(dismissSplash);
     }
 
     // 定时持久化播放进度
