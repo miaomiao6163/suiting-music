@@ -1269,7 +1269,7 @@ body.st-web #settings-check-update { display: none !important; }
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .dock::after {
-    content: 'V1.0.14 · 按你的歌单发现新歌';
+    content: 'V1.0.15 · 按你的歌单发现新歌与视频';
     margin-top: auto; padding: 12px 14px 0; font-size: 11px; color: rgba(255, 255, 255, .3); line-height: 1.6;
     border-top: 1px solid rgba(255, 255, 255, .07);
   }
@@ -1320,7 +1320,9 @@ body.st-web #settings-check-update { display: none !important; }
   .feed-hint { bottom: 126px; }
   .feed-play-row .feed-side-act { width: 48px; height: 48px; }
   .feed-play-row .feed-side-act:hover, .feed-play-row .feed-play-btn:hover { transform: scale(1.06); }
-  .fc-video-info { left: 48px; right: 120px; bottom: 150px; }
+  .fc-video-info { left: 48px; right: 120px; bottom: 150px; max-width: min(760px, calc(100% - 180px)); padding: 14px 18px; border-radius: 16px; background: linear-gradient(180deg, rgba(0,0,0,.22), rgba(0,0,0,.5)); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+  .fc-video-info .fc-title { font-size: 22px; line-height: 1.35; }
+  .fc-video-info .fc-artist { font-size: 13px; color: rgba(255,255,255,.75); }
   .fc-rotate-btn { right: 36px; bottom: 116px; }
   .feed-tap-play:hover { background: rgba(255, 45, 111, .82); }
 

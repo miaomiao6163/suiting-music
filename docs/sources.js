@@ -1469,7 +1469,11 @@
   // GitHub Actions 每 30 分钟用歌单种子 + 汽水官方接口刷新，排除歌单已有歌曲，只推相似新歌
   const PERSONALIZED_FEED_FILE = './personalized_feed.json';
   const PERSONALIZED_FEED_REMOTE = 'https://miaomiao6163.github.io/suiting-music/personalized_feed.json';
+  // V1.0.15：按用户汽水歌单常听歌手生成的「汽水视频音乐」快照
+  const PERSONALIZED_VIDEO_FEED_FILE = './personalized_video_feed.json';
+  const PERSONALIZED_VIDEO_FEED_REMOTE = 'https://miaomiao6163.github.io/suiting-music/personalized_video_feed.json';
   const _personalizedFeedCache = { at: 0, rows: null };
+  const _personalizedVideoCache = { at: 0, rows: null };
   function personalizedFeedUrl() {
     const P = window.SuiTingPlatform || {};
     if (isPublicWebOrigin()) return PERSONALIZED_FEED_FILE;
@@ -1504,6 +1508,48 @@
     });
     _personalizedFeedCache.at = Date.now();
     _personalizedFeedCache.rows = rows;
+    return rows;
+  }
+  function personalizedVideoFeedUrl() {
+    const P = window.SuiTingPlatform || {};
+    if (isPublicWebOrigin()) return PERSONALIZED_VIDEO_FEED_FILE;
+    if (P.isWeb) return PERSONALIZED_VIDEO_FEED_FILE;
+    return PERSONALIZED_VIDEO_FEED_REMOTE;
+  }
+  async function fetchPersonalizedVideoCatalog(force) {
+    if (!force && _personalizedVideoCache.rows && (Date.now() - _personalizedVideoCache.at < 2 * 60 * 1000)) return _personalizedVideoCache.rows;
+    const url = personalizedVideoFeedUrl();
+    const v = Math.floor(Date.now() / 300000);
+    let res;
+    try {
+      res = await fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + v, { cache: 'no-store' });
+      if (!res || !res.ok) throw new Error('PERSONALIZED_VIDEO_HTTP_' + (res && res.status));
+    } catch (e) {
+      if (_personalizedVideoCache.rows && _personalizedVideoCache.rows.length) return _personalizedVideoCache.rows;
+      throw e;
+    }
+    const j = await res.json();
+    const now = Math.floor(Date.now() / 1000);
+    const rows = [];
+    ((j && j.tracks) || []).forEach((t) => {
+      if (!t || !t.vid || !t.videoUrl) return;
+      const exp = Number(t.expireAt) || 0;
+      if (exp && exp <= now + 30) return;
+      const vid = String(t.vid);
+      rows.push({
+        source: 'qishui', sourceId: 'vid:' + vid, title: t.title || '汽水音乐 · 视频',
+        artist: t.artist || '汽水视频', album: '', coverUrl: t.coverUrl || '',
+        duration: Number(t.duration) || 0, audioUrl: '', isVideo: true,
+        meta: {
+          vid: vid, videoId: String(t.videoId || ''), videoUrl: t.videoUrl,
+          seedArtist: t.seedArtist || '', reason: t.reason || '',
+          personalizedVideo: true, feedExpireAt: exp, qsExpireAt: exp,
+          qsStyles: Array.isArray(t.styles) ? t.styles.slice() : ['personalized', 'video']
+        }
+      });
+    });
+    _personalizedVideoCache.at = Date.now();
+    _personalizedVideoCache.rows = rows;
     return rows;
   }
   const _platformFeedCache = {};
@@ -1804,7 +1850,7 @@
     probeAudioUrl, parseQishuiRouterData, qishuiPlaylistShareDetail, qishuiPlaylistShareFromHtml, qishuiShareTrackToCand,
     // V1.0.3 新增
     searchQishuiVideo, qishuiVideoPlayUrl, qishuiPlaylistDetail, fetchQishuiHotChart, fetchQishuiFeed, fetchQishuiCatalog,
-    fetchPlatformFeed, fetchPlatformCatalog, fetchPersonalizedCatalog, normalizeFeedSource, fetchNeteaseOfficialFeed, fetchQQHotChart,
+    fetchPlatformFeed, fetchPlatformCatalog, fetchPersonalizedCatalog, fetchPersonalizedVideoCatalog, normalizeFeedSource, fetchNeteaseOfficialFeed, fetchQQHotChart,
     fetchNeteaseHotChart, fetchQQHotChart, fetchHotChart,
     fetchCommentsForTrack, fetchCommentsForCandidate, fetchNeteaseComments, fetchNeteaseLyric, fetchNeteaseSongDetail,
     // V1.0.7 新增：坏音源文案识别 / 评论图片抽取

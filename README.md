@@ -2,9 +2,9 @@
 
 随听音乐是一款基于 NOIR LUXE 深度定制的个人音乐 App（Android / iOS / 网页版通用前端）。
 
-- 当前版本：**V1.0.14**
-- 安卓安装包：`apk/随听音乐_V1.0.14.apk`
-- Release 附件：`SuiTing-Music-v1.0.14.apk`（见 [Releases](../../releases)）
+- 当前版本：**V1.0.15**
+- 安卓安装包：`apk/随听音乐_V1.0.15.apk`
+- Release 附件：`SuiTing-Music-v1.0.15.apk`（见 [Releases](../../releases)）
 - 网页版（永远自动最新，可直接发给别人打开）：<https://miaomiao6163.github.io/suiting-music/>
   - iPhone 用 Safari 打开 → 分享 → 「添加到主屏幕」，即以独立 App 图标运行（PWA），功能与安卓版一致。
 - iOS 原生工程（Capacitor，支持云端打包）：见 [`ios/README.md`](ios/README.md)

@@ -1,8 +1,7 @@
 /* ==========================================================================
-   随听音乐 V1.0.14 · app.js（默认模式：按汽水喜欢歌单生成个性化发现流 + 电脑端宽屏适配）
-   - 随听：抖音式上下滑刷歌（默认「流行」+ 打游戏 / 动感健身 / 日语），
-     音源比例 70% 汽水 → 20% 网易云 → 10% 其它，按常听平台自适应；
-     混入汽水视频卡（横屏播放 + 旋转动画）
+   随听音乐 V1.0.15 · app.js（默认流按歌单推荐新歌 + 汽水视频音乐；修复歌单导入倒序）
+   - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
+     默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
    - 我的：喜欢（可自定义背景图）+ 歌单分类 + 最近播放 + 本地音乐 + 设置（齿轮）
    - 播放页：歌词、音质、加歌单、只读评论区、分享（复制链接 / 微信 / QQ）
@@ -15,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.11：当前版本 & 更新检测（优先 Pages latest.json 的百度网盘下载链接，GitHub API 兜底）
-  const APP_VERSION = '1.0.14';
-  const APP_VERSION_CODE = 14;
+  const APP_VERSION = '1.0.15';
+  const APP_VERSION_CODE = 15;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -186,14 +185,19 @@
       name: '日语',
       desc: 'J-POP · 动漫',
       keywords: ['夜に駆ける', 'YOASOBI', '米津玄師', 'Lemon 米津玄師', '紅蓮華 LiSA', 'Aimer', 'ヨルシカ', 'King Gnu', '藤井風', 'あいみょん', 'RADWIMPS', 'Ado', 'Official髭男dism', 'アニメ OP', 'ずっと真夜中でいいのに']
+    },
+    video: {
+      name: '视频',
+      desc: '汽水视频音乐 · 按你的歌单发现',
+      keywords: []
     }
   };
-  const FEED_MODE_KEYS = ['pop', 'familiar', 'fresh', 'game', 'fit', 'jp'];
+  const FEED_MODE_KEYS = ['pop', 'familiar', 'fresh', 'game', 'fit', 'jp', 'video'];
   const FEED_VIDEO_KWS = ['2026 抖音热歌 爆款', '电音 卡点 2026', '动漫 电音 高燃', '说唱 新歌 2026', 'K-Pop 新歌 2026', 'DJ 慢摇 2026', '二次元 电子 2026', 'Phonk 卡点 2026', '王者荣耀 BGM 高燃', '游戏 高燃 混剪', '氛围感 纯音乐 风景', '新中式 国风 混音', '真人翻唱 剧情 热歌 2026', '欧美 暗调 新歌 2026', '摇 电子 舞曲 2026', 'Funk 卡点 2026'];
 
   // V1.0.11：从「我的喜欢」/最近播放学习风格，并把这些风格的新歌关键词优先用于默认模式
   const FEED_SOURCE_OPTIONS = [
-    { id: 'qishui', name: '汽水音乐', desc: '默认 · 基于你的汽水「我喜欢的音乐」生成个性化发现流（只推相似新歌）' },
+    { id: 'qishui', name: '汽水音乐', desc: '默认 · 基于你的汽水「我喜欢的音乐」生成个性化发现流（相似新歌 + 汽水视频音乐）' },
     { id: 'netease', name: '网易云音乐', desc: '网易云音乐官方新歌推荐' },
     { id: 'qq', name: 'QQ音乐', desc: 'QQ音乐官方热歌榜 / 新歌榜' }
   ];
@@ -293,10 +297,10 @@
   const state = {
     view: 'feed',
     feedMode: 'pop',
-    feedPools: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [] },
-    feedIndex: { pop: 0, familiar: 0, fresh: 0, game: 0, fit: 0, jp: 0 },
+    feedPools: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [], video: [] },
+    feedIndex: { pop: 0, familiar: 0, fresh: 0, game: 0, fit: 0, jp: 0, video: 0 },
     feedPoolAt: {},
-    feedUsedKws: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [] },
+    feedUsedKws: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [], video: [] },
     unplayable: {},
     _autoSkipAt: 0,
     _autoSkipCount: 0,
@@ -436,7 +440,7 @@
   function persistNow() {
     try {
       const data = {
-        v: 114,
+        v: 115,
         view: state.view,
         feedMode: state.feedMode,
         feedPools: state.feedPools,
@@ -525,6 +529,16 @@
         state.feedIndex.pop = 0;
         state.feedPoolAt.pop = 0;
         state.feedUsedKws.pop = [];
+      }
+      if (Number(raw.v) < 115) {
+        // V1.0.15：默认模式混入按歌单推荐的汽水视频音乐；清掉旧默认池让视频立即出现
+        state.feedPools.pop = [];
+        state.feedIndex.pop = 0;
+        state.feedPoolAt.pop = 0;
+        state.feedUsedKws.pop = [];
+        state.feedPools.video = [];
+        state.feedIndex.video = 0;
+        state.feedPoolAt.video = 0;
       }
       if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: String(raw.settings.likesBg || ''), speed: normalizeSpeed(raw.settings.speed), feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(raw.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(raw.settings.feedPlatform) ? raw.settings.feedPlatform : 'qishui') };
       if (Array.isArray(raw.searchHistory)) state.searchHistory = raw.searchHistory.filter(Boolean).slice(0, 12);
@@ -647,6 +661,34 @@
     if (pl.trackIds.includes(trackId)) return false;
     pl.trackIds.unshift(trackId);
     return true;
+  }
+  // V1.0.15：批量导入按原歌单顺序整批插入（逐条 unshift 会把整张歌单倒过来）
+  function addTrackIdsInOrderToFavorites(ids) {
+    const fresh = [];
+    const has = new Set(state.favorites);
+    (ids || []).forEach((id) => {
+      if (!id || has.has(id)) return;
+      has.add(id);
+      fresh.push(id);
+    });
+    if (!fresh.length) return 0;
+    state.favorites = fresh.concat(state.favorites);
+    const base = Date.now();
+    fresh.forEach((id, i) => { state.favAt[id] = base + (fresh.length - i); });
+    return fresh.length;
+  }
+  function addTrackIdsInOrderToPlaylist(pl, ids) {
+    if (!pl) return 0;
+    const fresh = [];
+    const has = new Set(pl.trackIds || []);
+    (ids || []).forEach((id) => {
+      if (!id || has.has(id)) return;
+      has.add(id);
+      fresh.push(id);
+    });
+    if (!fresh.length) return 0;
+    pl.trackIds = fresh.concat(pl.trackIds || []);
+    return fresh.length;
   }
   function topTasteArtists(n) {
     const entries = Object.keys(state.taste.artists || {})
@@ -1687,6 +1729,37 @@
     return addedIds;
   }
 
+  function mixAudioWithVideos(audioTracks, videoTracks, maxItems) {
+    const out = [];
+    const a = audioTracks || [];
+    const v = videoTracks || [];
+    let vi = 0;
+    for (let i = 0; i < a.length && out.length < maxItems; i++) {
+      out.push(a[i]);
+      if (vi < v.length && out.length < maxItems && ((i + 1) % 5 === 0 || i === a.length - 1)) out.push(v[vi++]);
+    }
+    while (out.length < maxItems && vi < v.length) out.push(v[vi++]);
+    return out.slice(0, maxItems);
+  }
+
+  // V1.0.15：汽水默认流 = 个性化相似新歌 + 按歌单推荐的汽水视频音乐（每 5 首音频插入 1 个视频音乐）
+  async function fetchDefaultFeedRows(src, maxItems) {
+    const audioP = withSoftTimeout(S.fetchPlatformFeed(src, 48), 7000).catch(() => []);
+    const videoP = (src === 'qishui' && S.fetchPersonalizedVideoCatalog)
+      ? withSoftTimeout(S.fetchPersonalizedVideoCatalog(false), 3600).catch(() => [])
+      : Promise.resolve([]);
+    const both = await Promise.all([audioP, videoP]);
+    const audioRaw = both[0];
+    const videoRaw = both[1];
+    let rows = S.dedupeAndMerge(Array.isArray(audioRaw) ? audioRaw : []);
+    rows = shuffle(rows.slice());
+    if (src === 'qishui' && Array.isArray(videoRaw) && videoRaw.length) {
+      const vTracks = shuffle(videoRaw.map(videoCandToTrack).filter(Boolean));
+      rows = mixAudioWithVideos(rows, vTracks, maxItems || 30);
+    }
+    return rows;
+  }
+
   async function loadFeedBatch(mode, opts) {
     opts = opts || {};
     mode = mode || state.feedMode;
@@ -1712,23 +1785,59 @@
         kwsUse = fk.length ? fk : kws.slice(0, 2);
       }
 
-      // V1.0.14：默认模式优先读取按「我的汽水喜欢歌单」生成的个性化发现流；其他平台仍走官方推荐流
+      // V1.0.15：独立「视频」模式 —— 只刷按歌单口味推荐的汽水视频音乐
+      if (mode === 'video') {
+        state._feedLoadingText = '正在按你的歌单推荐汽水视频…';
+        updateFeedLoadingUI();
+        let videoRows = [];
+        try { videoRows = await withSoftTimeout(S.fetchPersonalizedVideoCatalog(false), 5500); } catch (_) { videoRows = []; }
+        if (state._feedLoadSeq !== loadSeq) return;
+        let vTracks = (Array.isArray(videoRows) ? videoRows : []).map(videoCandToTrack).filter(Boolean);
+        if (!vTracks.length && !webDirectOnly() && S.searchQishuiVideo) {
+          const kws = familiarKeywords(3);
+          for (let i = 0; i < kws.length && i < 2; i++) {
+            try {
+              const found = await withSoftTimeout(S.searchQishuiVideo(kws[i], 4), 3500);
+              (found || []).forEach((c) => { const t = videoCandToTrack(c); if (t) vTracks.push(t); });
+            } catch (_) {}
+          }
+          if (state._feedLoadSeq !== loadSeq) return;
+        }
+        vTracks = shuffle(vTracks.slice());
+        const addedIds = addTracksToFeedPool(mode, vTracks, pool, opts, opts.refresh ? 24 : 12);
+        state.feedPools[mode] = opts.refresh ? addedIds : pool.concat(addedIds);
+        if (opts.refresh) state.feedIndex[mode] = 0;
+        state.feedPoolAt[mode] = Date.now();
+        schedulePersist();
+        state.feedLoadingMode = '';
+        updateFeedLoadingUI();
+        if (state.view === 'feed' && state.feedMode === mode) {
+          renderFeed();
+          if (opts.refresh || opts.autoplay) onFeedIndexChange();
+        }
+        if (state._feedRefreshPending) {
+          state._feedRefreshPending = false;
+          loadFeedBatch(mode, { refresh: true, autoplay: true });
+        }
+        if (!addedIds.length) toast('汽水视频推荐加载失败，稍后再试');
+        return;
+      }
+
+      // V1.0.14/V1.0.15：默认模式优先读取按「我的汽水喜欢歌单」生成的个性化发现流；其他平台仍走官方推荐流
       if (mode === 'pop') {
         const src = S.normalizeFeedSource(state.settings && state.settings.feedPlatform);
         const srcLabel = S.SOURCE_LABELS[src] || '官方';
-        state._feedLoadingText = src === 'qishui' ? '正在按你的歌单发现相似新歌…' : ('正在加载「' + srcLabel + '」官方推荐…');
+        state._feedLoadingText = src === 'qishui' ? '正在按你的歌单发现相似新歌与视频…' : ('正在加载「' + srcLabel + '」官方推荐…');
         updateFeedLoadingUI();
-        let rows = [];
-        try { rows = await withSoftTimeout(S.fetchPlatformFeed(src, 48), 7000); } catch (_) { rows = []; }
+        let mixed = [];
+        try { mixed = await fetchDefaultFeedRows(src, opts.refresh ? 30 : 26); } catch (_) { mixed = []; }
         if (state._feedLoadSeq !== loadSeq) return;
-        rows = S.dedupeAndMerge(Array.isArray(rows) ? rows : []);
-        let addedIds = addTracksToFeedPool(mode, shuffle(rows.slice()), pool, opts, opts.refresh ? 26 : 22);
-        if (!addedIds.length && !rows.length) {
+        let addedIds = addTracksToFeedPool(mode, mixed, pool, opts, opts.refresh ? 26 : 22);
+        if (!addedIds.length && !mixed.length) {
           try {
-            const retry = await withSoftTimeout(S.fetchPlatformFeed(src, 48), 7000);
+            const retryMixed = await fetchDefaultFeedRows(src, 26);
             if (state._feedLoadSeq !== loadSeq) return;
-            const retryRows = S.dedupeAndMerge(Array.isArray(retry) ? retry : []);
-            addedIds = addTracksToFeedPool(mode, shuffle(retryRows.slice()), pool, opts, opts.refresh ? 26 : 22);
+            addedIds = addTracksToFeedPool(mode, retryMixed, pool, opts, opts.refresh ? 26 : 22);
           } catch (_) {}
         }
         state.feedPools[mode] = opts.refresh ? addedIds : pool.concat(addedIds);
@@ -4385,19 +4494,14 @@
         el.import_status.textContent = '正在解析…';
         const tracks = await parseImportInput(raw, (msg) => { el.import_status.textContent = msg; });
         if (!tracks.length && !addedTotal) throw new Error('没有解析到有效曲目');
-        let added = 0;
+        const importedIds = [];
         tracks.forEach((t) => {
           registerRemote(t);
-          if (targetIsFav) {
-            if (!state.favorites.includes(t.id)) {
-              state.favorites.unshift(t.id);
-              state.favAt[t.id] = Date.now();
-              added++;
-            }
-          } else if (targetPl) {
-            if (addToPlaylist(targetPl.id, t.id)) added++;
-          }
+          if (t && t.id) importedIds.push(t.id);
         });
+        let added = 0;
+        if (targetIsFav) added = addTrackIdsInOrderToFavorites(importedIds);
+        else if (targetPl) added = addTrackIdsInOrderToPlaylist(targetPl, importedIds);
         addedTotal += added;
       }
       if (!addedTotal) throw new Error('没有导入到新曲目');

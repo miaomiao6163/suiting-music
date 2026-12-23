@@ -612,6 +612,15 @@ def resolve_personalized_playlist_id(url):
     return PERSONALIZED_FALLBACK_PLAYLIST_ID
 
 
+_PLAYLIST_SEED_CACHE = {}
+
+def qishui_playlist_seed(playlist_id):
+    key = str(playlist_id)
+    if key not in _PLAYLIST_SEED_CACHE:
+        _PLAYLIST_SEED_CACHE[key] = qishui_playlist_tracks(playlist_id)
+    return _PLAYLIST_SEED_CACHE[key]
+
+
 def qishui_playlist_tracks(playlist_id):
     out = []
     seen = set()
@@ -686,7 +695,7 @@ def _search_artist_candidates(artist, tok):
 def build_personalized(now):
     playlist_url = PERSONALIZED_PLAYLIST_URL
     playlist_id = resolve_personalized_playlist_id(playlist_url)
-    title, seed = qishui_playlist_tracks(playlist_id)
+    title, seed = qishui_playlist_seed(playlist_id)
     print(f'personalized seed playlist: {title!r} id={playlist_id} tracks={len(seed)}', file=sys.stderr)
     if len(seed) < 10:
         raise RuntimeError('playlist seed too small: %s' % len(seed))
@@ -863,12 +872,191 @@ def build_personalized(now):
     return tracks, extra
 
 
+
+# ---------------------------------------------------------------------------
+# V1.0.15：按用户汽水喜欢歌单推荐的「汽水视频音乐」
+# ---------------------------------------------------------------------------
+def qishui_video_search_open(q, limit=8, tok=None):
+    """汽水开放平台视频搜索：返回 UGC 视频音乐候选。"""
+    tok = tok or qishui_token()
+    p = qishui_open_common()
+    p.update({
+        'q': q, 'search_type': 'video', 'cursor': '0', 'search_id': str(uuid.uuid4()),
+        'from_search_id': '', 'search_method': 'input', 'search_scene': 'main', 'scene_name': 'search',
+    })
+    j = http_json(OPEN_API + '/search/?' + urllib.parse.urlencode(p), timeout=25,
+                  headers={'User-Agent': UA_OPEN, 'access-token': tok})
+    out = []
+    for g in ((j or {}).get('data') or {}).get('result_groups') or []:
+        for it in g.get('data') or []:
+            v = ((it or {}).get('entity') or {}).get('video') or {}
+            b = v.get('base_info') or {}
+            vid = str(b.get('vid') or '')
+            if not vid:
+                continue
+            title = re.sub(r'\s+', ' ', str(b.get('title') or '')).strip() or '汽水音乐 · 视频'
+            di = v.get('display_info') or {}
+            cu = di.get('cover_url') or {}
+            cover = ''
+            if isinstance(cu, dict):
+                urls = cu.get('urls') or []
+                if urls:
+                    cover = urls[0] or ''
+            elif isinstance(cu, str):
+                cover = cu
+            tags = []
+            for tg in (((di.get('card_label_info') or {}).get('video_tags')) or []):
+                if tg and tg.get('name'):
+                    tags.append(str(tg.get('name')))
+            out.append({
+                'vid': vid,
+                'videoId': str(b.get('video_id') or ''),
+                'title': title[:90],
+                'duration': int(round(float(b.get('duration_ms') or 0) / 1000)),
+                'width': int(b.get('width') or 0),
+                'height': int(b.get('height') or 0),
+                'cover': cover,
+                'tags': tags,
+            })
+            if len(out) >= limit:
+                return out
+    return out
+
+
+_VIDEO_JUNK = re.compile(r'合集|盘点|教学|教程|直播回放|新闻|广告|影视解说|游戏实况', re.I)
+_VIDEO_MUSIC_TAG = re.compile(r'音乐|演唱|歌曲|翻唱|钢琴|吉他|乐器|说唱|电音|舞台|现场|舞蹈|BGM', re.I)
+
+
+def build_personalized_video(now):
+    """基于汽水喜欢歌单的常听歌手，从汽水官方视频搜索抓取相关视频音乐。"""
+    playlist_url = PERSONALIZED_PLAYLIST_URL
+    playlist_id = resolve_personalized_playlist_id(playlist_url)
+    title, seed = qishui_playlist_seed(playlist_id)
+    if len(seed) < 10:
+        raise RuntimeError('video playlist seed too small: %s' % len(seed))
+
+    first_seen = {}
+    artist_counts = {}
+    for i, t in enumerate(seed):
+        for a in str(t.get('artist') or '').split(' / '):
+            a = a.strip()
+            if not a or a in ('未知歌手', '未知艺术家', 'Various Artists'):
+                continue
+            if a not in first_seen:
+                first_seen[a] = i
+            artist_counts[a] = artist_counts.get(a, 0) + 1
+    ordered = sorted(artist_counts.items(), key=lambda kv: (-kv[1], first_seen.get(kv[0], 9999)))
+    top_artists = [a for a, _ in ordered[:30]]
+    print(f'personalized video seed playlist: {title!r} artists={len(top_artists)}', file=sys.stderr)
+
+    try:
+        shared_tok = qishui_token()
+    except Exception:  # noqa: BLE001
+        shared_tok = None
+
+    def clean_video(v, artist):
+        if not v or not v.get('vid') or not v.get('cover'):
+            return None
+        title_text = v.get('title') or ''
+        if len(title_text) > 100 or _VIDEO_JUNK.search(title_text):
+            return None
+        dur = int(v.get('duration') or 0)
+        if dur and (dur < 20 or dur > 420):
+            return None
+        tags = ' '.join(v.get('tags') or [])
+        hay = (title_text + ' ' + tags)
+        score = 0
+        qa = _norm_text(artist)
+        if qa and qa in _norm_text(title_text):
+            score += 3
+        if _VIDEO_MUSIC_TAG.search(hay):
+            score += 2
+        if score < 2:
+            return None
+        return {
+            'vid': v['vid'], 'videoId': v.get('videoId') or '', 'title': title_text,
+            'duration': dur, 'cover': v['cover'], 'tags': v.get('tags') or [],
+            'seedArtist': artist, 'score': score,
+        }
+
+    artist_map = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        futs = {ex.submit(qishui_video_search_open, a, 8, shared_tok): a for a in top_artists}
+        for fut in concurrent.futures.as_completed(futs):
+            try:
+                artist, items = futs[fut], fut.result()
+            except Exception:  # noqa: BLE001
+                continue
+            bucket = []
+            for it in items or []:
+                c = clean_video(it, artist)
+                if not c:
+                    continue
+                bucket.append(c)
+                if len(bucket) >= 2:
+                    break
+            if bucket:
+                bucket.sort(key=lambda x: -x.get('score', 0))
+                artist_map[artist] = bucket
+
+    # 按常听歌手轮换抽取，保证口味均衡
+    out_tracks = []
+    seen_vid = set()
+    max_bucket = max([len(v) for v in artist_map.values()] or [0])
+    for rnd in range(max_bucket):
+        for artist in top_artists:
+            bucket = artist_map.get(artist) or []
+            if rnd < len(bucket):
+                c = bucket[rnd]
+                if c['vid'] in seen_vid:
+                    continue
+                seen_vid.add(c['vid'])
+                video_url = 'https://www.douyin.com/aweme/v1/play/?video_id=' + urllib.parse.quote(c['vid']) + '&ratio=720p&line=0'
+                out_tracks.append({
+                    'id': 'vid:' + c['vid'],
+                    'vid': c['vid'],
+                    'source': 'qishui',
+                    'sourceId': 'vid:' + c['vid'],
+                    'title': c['title'],
+                    'artist': '因为你喜欢 ' + c['seedArtist'],
+                    'album': '',
+                    'coverUrl': c['cover'],
+                    'duration': c['duration'],
+                    'videoUrl': video_url,
+                    'isVideo': True,
+                    'seedArtist': c['seedArtist'],
+                    'reason': '因为你喜欢 ' + c['seedArtist'],
+                    'styles': ['personalized', 'video'],
+                    'expireAt': now + 6 * 3600,
+                })
+                if len(out_tracks) >= 36:
+                    break
+        if len(out_tracks) >= 36:
+            break
+
+    if len(out_tracks) < 6:
+        raise RuntimeError('personalized video tracks too few: %s' % len(out_tracks))
+
+    extra = {
+        'mode': 'personalized_video',
+        'based_on': {
+            'playlist_title': title,
+            'playlist_id': playlist_id,
+            'playlist_url': playlist_url,
+            'seed_track_count': len(seed),
+        },
+        'algorithm': '以你的汽水喜欢歌单常听歌手为种子，从汽水官方视频搜索按歌手匹配视频音乐并去重',
+    }
+    print(f'personalized video tracks: {len(out_tracks)}', file=sys.stderr)
+    return out_tracks, extra
+
 def main():
     now = int(time.time())
     ok = 0
     for name, path, fn in [
         ('qishui', OUT.parent / 'qishui_catalog.json', build_qishui),
         ('personalized', OUT.parent / 'personalized_feed.json', build_personalized),
+        ('personalized_video', OUT.parent / 'personalized_video_feed.json', build_personalized_video),
         ('netease', OUT.parent / 'netease_feed.json', build_netease),
         ('qq', OUT.parent / 'qq_feed.json', build_qq),
     ]:
@@ -883,7 +1071,7 @@ def main():
             print(f'{name} build failed:', e, file=sys.stderr)
             tracks = []
         if tracks:
-            write_feed(path, 'qishui' if name == 'personalized' else name, tracks, now, extra=extra)
+            write_feed(path, 'qishui' if name in ('personalized', 'personalized_video') else name, tracks, now, extra=extra)
             ok += 1
         else:
             print(f'{name}: no playable official tracks, keep previous file', file=sys.stderr)

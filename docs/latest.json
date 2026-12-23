@@ -1,20 +1,20 @@
 {
- "tag_name": "v1.0.14",
- "web_tag_name": "v1.0.14",
- "name": "V1.0.14 · 随听音乐",
- "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.14",
- "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.14",
- "body": "1. 汽水音乐默认模式升级为「个性化发现流」：以你的汽水「我喜欢的音乐」歌单（oioioi小鬼喜欢的音乐，211 首）为种子，只推同歌手未收藏新歌 + 汽水官方发现流中符合你曲风的歌曲，并排除歌单已收藏曲目\n2. 个性化发现流由 GitHub Actions 每 30 分钟自动刷新，网页版和安卓 App 共用最新快照；曲目附「因为你喜欢 XXX」推荐理由\n3. 网页版新增电脑端宽屏适配：左侧固定导航栏、宽屏搜索/我的页面、随听左右式沉浸布局、桌面双栏播放页、居中弹层与底部通栏迷你播放器\n4. 设置 → 默认模式音源仍可选汽水音乐（默认，个性化发现）/ 网易云音乐 / QQ音乐；其他平台保持官方推荐流\n5. 升级后自动清空旧版 V1.0.13 默认推荐池并立即加载个性化新歌；网页版打开即最新、不弹更新提示，安卓保留更新提示",
+ "tag_name": "v1.0.15",
+ "web_tag_name": "v1.0.15",
+ "name": "V1.0.15 · 随听音乐",
+ "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.15",
+ "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.15",
+ "body": "1. 修复歌单导入倒序：导入「我的喜欢」或歌单时严格保持汽水音乐里的原始顺序，歌单顶部第一首不会再被翻到底部\n2. 汽水默认流新增按你的汽水歌单推荐的「视频音乐」：每 5 首音频混入 1 个视频音乐，支持自动播放与横屏旋转\n3. 随听页新增独立「视频」模式：只刷按你歌单常听歌手推荐的汽水视频音乐\n4. GitHub Actions 每 30 分钟自动刷新个性化音频流与视频流；升级后自动清除旧默认池，立即刷到新内容",
  "assets": [
   {
-   "name": "随听音乐_V1.0.14.apk",
-   "browser_download_url": "https://pan.baidu.com/s/17aSQ5VeQBwGhwaexpzr74g?pwd=7JBM",
-   "url": "https://pan.baidu.com/s/17aSQ5VeQBwGhwaexpzr74g?pwd=7JBM",
-   "size": 5616039,
-   "source": "百度网盘"
+   "name": "随听音乐_V1.0.15.apk",
+   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.15/SuiTing-Music-v1.0.15.apk",
+   "url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.15/SuiTing-Music-v1.0.15.apk",
+   "size": 5617422,
+   "source": "GitHub Release"
   }
  ],
- "download_url": "https://pan.baidu.com/s/17aSQ5VeQBwGhwaexpzr74g?pwd=7JBM",
- "download_source": "百度网盘",
- "extract_code": "7JBM"
+ "download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.15/SuiTing-Music-v1.0.15.apk",
+ "download_source": "GitHub Release",
+ "extract_code": ""
 }
