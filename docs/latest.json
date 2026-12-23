@@ -7,9 +7,13 @@
  "body": "1. 打开软件自动检测新版本：发现新版本立即弹窗，左边「现在更新」直接下载并安装新版本，右边「下次更新」关闭（下次打开再提醒）\n2. 安卓独占：导入弹窗支持选择 MP4 文件，按文件名、内嵌标签或封面自动匹配同名歌曲，同步汽水音乐 / 网易云音乐评论区；可手动修改匹配、切换评论来源、加载更多评论\n3. 评论区升级：每个来源首屏显示 50 条评论，支持「加载更多」，自动选择评论更多的来源（安卓 / 网页同步）\n4. 默认刷歌与视频推荐年轻化：对齐汽水音乐默认流风格，去掉老歌（安卓 / 网页同步）",
  "assets": [
   {
-   "name": "SuiTing-Music-v1.0.10.apk",
-   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.10/SuiTing-Music-v1.0.10.apk",
-   "size": 5605694
+   "name": "随听音乐_V1.0.10.apk",
+   "browser_download_url": "https://pan.baidu.com/s/1I0ZmitP5_FI7qzDBG14DkA?pwd=dmOZ",
+   "url": "https://pan.baidu.com/s/1I0ZmitP5_FI7qzDBG14DkA?pwd=dmOZ",
+   "size": 5605694,
+   "source": "百度网盘"
   }
- ]
+ ],
+ "download_url": "https://pan.baidu.com/s/1I0ZmitP5_FI7qzDBG14DkA?pwd=dmOZ",
+ "download_source": "百度网盘"
 }
