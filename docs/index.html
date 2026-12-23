@@ -17,11 +17,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <!-- V1.5.3：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
+  <!-- V1.5.4：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
   <link rel="preload" as="image" href="icons/icon-192.png" fetchpriority="high" />
   <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=137" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=153" />
-  <link rel="stylesheet" href="lyric-stage.css?v=153" />
+  <link rel="stylesheet" href="style.css?v=154" />
+  <link rel="stylesheet" href="lyric-stage.css?v=154" />
   <style>
     html,body{margin:0;background:#000;}
     .splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none;}
@@ -171,7 +171,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.5.3</div>
+        <div class="mine-foot">随听音乐 · V1.5.4</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -396,7 +396,7 @@
       <div class="more-grip"></div>
       <div class="more-orbs" id="more-orbs">
         <button type="button" class="more-orb orb-feature" id="more-lyric-stage">
-          <span class="orb-circle orb-logo"><img src="icons/icon-192.png?v=153" alt="随听模式" draggable="false"></span>
+          <span class="orb-circle orb-logo"><img src="icons/icon-192.png?v=154" alt="随听模式" draggable="false"></span>
           <span class="orb-label">随听模式</span>
         </button>
         <button type="button" class="more-orb" id="more-addto">
@@ -490,15 +490,15 @@
           <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
           <div class="bg-preset-grid">
             <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=153" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=154" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
               <span class="bg-preset-name">绯红 · 默认</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=153" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=154" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
               <span class="bg-preset-name">初音未来</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=153" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=154" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
               <span class="bg-preset-name">星空</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
@@ -511,7 +511,7 @@
           <div class="lyric-setting-hd"><span>歌词显示</span><span>随听模式 · 七套背景 · 自动取色 · 队列拼贴</span></div>
           <div class="lyric-setting-grid">
             <button type="button" class="lyric-setting-btn" id="settings-lyric-stage">
-              <span class="ls-set-ico ls-set-logo"><img src="icons/icon-192.png?v=153" alt="" draggable="false"></span>
+              <span class="ls-set-ico ls-set-logo"><img src="icons/icon-192.png?v=154" alt="" draggable="false"></span>
               <span class="ls-set-txt"><b>随听模式</b><small id="settings-lyric-theme-sub">当前：流光 · 进入随听模式（手机 / 电脑）</small></span>
               <span class="opt-arrow">›</span>
             </button>
@@ -545,7 +545,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.5.3 · 8 线程分段高速更新（真实进度 / 速度 + 后台下载 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.5.4 · 8 线程分段高速更新（真实进度 / 速度 + 后台下载 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -753,10 +753,10 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script defer src="platform.js?v=153"></script>
-  <script defer src="sources.js?v=153"></script>
-  <script defer src="localmedia.js?v=153"></script>
-  <script defer src="lyric-stage.js?v=153"></script>
-  <script defer src="app.js?v=153"></script>
+  <script defer src="platform.js?v=154"></script>
+  <script defer src="sources.js?v=154"></script>
+  <script defer src="localmedia.js?v=154"></script>
+  <script defer src="lyric-stage.js?v=154"></script>
+  <script defer src="app.js?v=154"></script>
 </body>
 </html>

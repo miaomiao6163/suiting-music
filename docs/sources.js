@@ -1902,6 +1902,8 @@
   async function expandCandidates(track, excludeSources, limit) {
     const out = [];
     const seen = new Set();
+    // V1.5.4：B 站导入的音频不允许跨源扩展（否则会被汽水 30/60 秒试听顶替）
+    if (track && (track.bili || track.source === 'bilibili' || (track.candidates || []).some(c => c && c.source === 'bilibili'))) return out;
     (track.candidates || []).forEach(c => { if (c && c.sourceId) seen.add(c.source + ':' + c.sourceId); });
     const badSrc = (excludeSources || []).concat(['kugou']);
     // 公开网页版只有 QQ 接口支持跨域，扩展候选时也只搜 QQ，避免无效请求拖慢播放
@@ -1955,8 +1957,137 @@
   }
 
   // ===========================================================================
-  // 歌词获取（带翻译对齐）
+  // V1.5.4 歌词匹配：多源严格匹配 + 拒绝纯音乐占位/错版/翻唱，保持原语言
   // ===========================================================================
+  const LYRIC_CREDIT_LINE_RE = /^(作词|作曲|编曲|填词|谱曲|制作人|制作|监制|出品|发行|录音|混音|母带|和声|吉他|贝斯|鼓|键盘|弦乐|策划|统筹|企划|营销|版权|词|曲|Lyrics?\s*(?:by)?|Composer|Arranger|Producer|Written(?:\s+by)?|Mixed|Master(?:ing|ed)?|Recorded(?:\s+by)?|Vocals?|Backing|Guitar|Bass|Drums|Piano|Strings|Label|Publisher|Copyright|OP|SP|ISRC)\s*[:：]/i;
+
+  function isPlaceholderLyricArtist(artist) {
+    const k = foldText(artist);
+    if (!k) return true;
+    return /^(哔哩哔哩|bilibili|未知歌手|未知|unknown|unknownartist|variousartists|群星|佚名|网络歌手|翻唱|音乐|music)$/.test(k);
+  }
+
+  // 判断歌词是不是「纯音乐，请欣赏」「作曲：xxx」这种不能当正文歌词的内容
+  function lyricContentCheck(lines) {
+    const texts = (lines || []).map(l => String((l && l.text) || '').trim()).filter(Boolean);
+    const joined = texts.join('\n');
+    const meaningful = texts.filter((t) => {
+      if (LYRIC_CREDIT_LINE_RE.test(t)) return false;
+      if (/^[\s\-—–:：/·.。!！?？,，;；'"“”‘’()（）\[\]【】]+$/.test(t)) return false;
+      if (/^[（(【\[].{0,14}[）)】\]]$/.test(t)) return false;
+      if (/^(纯音乐|纯音乐请欣赏|music|instrumental)$/i.test(t)) return false;
+      return true;
+    });
+    const junk = /纯音乐[，,]?\s*请欣赏|此歌曲为没有填词的纯音乐|没有填词的纯音乐|instrumental\s*(?:version)?/i.test(joined);
+    return { ok: !junk && meaningful.length >= 2 && texts.length >= 3, meaningful: meaningful.length, total: texts.length };
+  }
+
+  // 从「【4K|Hi-Res音质|...】《战无不胜》」这类视频标题里提取可搜索的歌名
+  function lyricTitleVariants(title) {
+    const raw = String(title || '').replace(/\s+/g, ' ').trim();
+    const out = [];
+    const add = (v) => {
+      const x = String(v || '').replace(/\s+/g, ' ').trim();
+      if (x && out.indexOf(x) < 0) out.push(x);
+    };
+    add(raw);
+    if (!raw) return out;
+    if (/^\s*[【\[]/.test(raw)) {
+      const book = raw.match(/《([^《》]{1,60})》/);
+      if (book && book[1].trim()) add(book[1]);
+      else add(raw.replace(/^\s*[【\[][^】\]]{0,80}[】\]]\s*/, '').replace(/^(?:4K|8K|Hi-?Res|无损|高音质|超清|高清|官方|MV)\s*[-|丨·]?\s*/i, ''));
+    } else {
+      const book = raw.match(/^《([^《》]{1,60})》/);
+      if (book && book[1].trim()) add(book[1]);
+    }
+    return out;
+  }
+
+  function lyricSearchQueries(track) {
+    const out = [];
+    const seen = new Set();
+    const add = (q) => {
+      q = String(q || '').replace(/\s+/g, ' ').trim();
+      const k = q.toLowerCase();
+      if (!q || seen.has(k)) return;
+      seen.add(k); out.push(q);
+    };
+    const rawArtist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
+    const hasArtist = rawArtist && !isPlaceholderLyricArtist(rawArtist);
+    let titles = [];
+    const addTitle = (t) => { lyricTitleVariants(t).forEach(v => { if (titles.indexOf(v) < 0) titles.push(v); }); };
+    addTitle(track.title);
+    if (track.bili) {
+      if (track.bili.part) addTitle(String(track.bili.part).replace(/^\s*\d{1,4}\s*[.、．\-_)）]\s*/, ''));
+      if (track.bili.videoTitle) addTitle(track.bili.videoTitle);
+    }
+    // 先搜去掉【4K…】装饰后的纯歌名，再退回原始标题
+    const ordered = [];
+    titles.slice().reverse().forEach(t => { if (ordered.indexOf(t) < 0) ordered.push(t); });
+    ordered.slice(0, 3).forEach((t) => {
+      if (hasArtist) add(t + ' ' + rawArtist);
+      add(t);
+    });
+    if (track.bili && track.bili.owner && !isPlaceholderLyricArtist(track.bili.owner) && ordered.length) {
+      add(ordered[0] + ' ' + String(track.bili.owner).trim());
+    }
+    return out.slice(0, 5);
+  }
+
+  function lyricMetaMatch(track, hit) {
+    if (!track || !hit || !hit.title) return null;
+    const targetSig = versionSignatureOf([track.title, track.subtitle || ''].join(' '));
+    const candSig = versionSignatureOf([hit.title, hit.album || ''].join(' '));
+    if (targetSig !== candSig) return null;
+    const tm = titleMatchResult(track.title, hit.title);
+    if (!tm.ok) return null;
+    const placeholder = isPlaceholderLyricArtist(track.artist);
+    let artistScore = 0, exactArtist = false;
+    if (!placeholder) {
+      const am = artistMatchResult(track.artist, hit.artist || '');
+      if (!am.ok) return null;
+      artistScore = am.score || 0;
+      exactArtist = !!am.exact;
+    } else if (!tm.exact) {
+      return null;
+    }
+    const td = durationSec(track.duration);
+    const cd = durationSec(hit.duration);
+    let durationScore = 0, diff = 0;
+    if (td > 0 && cd > 0) {
+      diff = Math.abs(td - cd);
+      if (diff > 12) return null;
+      durationScore = diff <= 2 ? 40 : (diff <= 5 ? 30 : (diff <= 9 ? 15 : 5));
+    }
+    let albumScore = 0;
+    const ta = foldText(track.album || '');
+    const ca = foldText(hit.album || '');
+    if (ta && ca && ta === ca) albumScore = 8;
+    return {
+      score: tm.score + artistScore + durationScore + albumScore,
+      exactTitle: !!tm.exact, exactArtist: exactArtist, durationDiff: diff
+    };
+  }
+
+  // 只保留原语言主歌词；拒绝纯音乐占位、明显语言不符的错配
+  function parseValidatedLyrics(raw, track) {
+    const p = parseLrc(raw || '');
+    if (!p.lines || !p.lines.length) return null;
+    const chk = lyricContentCheck(p.lines);
+    if (!chk.ok) return null;
+    const sample = p.lines.slice(0, 40).map(l => l.text || '').join('');
+    const title = String(track && track.title || '');
+    if (/[\u3040-\u30ff]/.test(title) && !/[\u3040-\u30ff]/.test(sample)) return null;
+    if (/[\u4e00-\u9fff]/.test(title) && !/[a-zA-Z]/.test(title) && !/[\u3040-\u30ff]/.test(title) && !/[\u4e00-\u9fff]/.test(sample)) return null;
+    return {
+      lines: p.lines.map(l => ({ t: l.t, text: l.text, tr: '' })),
+      state: p.synced ? 'synced' : 'plain',
+      synced: !!p.synced,
+      meaningful: chk.meaningful,
+      lineCount: p.lines.length
+    };
+  }
+
   async function fetchLyricsNeteaseByCand(cand) {
     const id = String((cand.meta && cand.meta.lyricId) || (cand.meta && cand.meta.urlId) || cand.sourceId);
     try {
@@ -1973,8 +2104,94 @@
     try {
       const mid = (cand.meta && cand.meta.mid) || cand.sourceId;
       const d = await fetchJSON(VKEYS_BASE + '/lyric?mid=' + encodeURIComponent(mid), {}, 6000);
-      return (d && d.data && d.data.lrc) || '';
+      const data = (d && d.data) || {};
+      return data.lrc || (typeof d.data === 'string' ? d.data : '') || '';
     } catch (_) { return ''; }
+  }
+
+  async function searchQQLyrics(track, queryList) {
+    for (let qi = 0; qi < queryList.length; qi++) {
+      let hits = [];
+      try { hits = await searchQQ(queryList[qi], 10); } catch (_) { hits = []; }
+      const ranked = [];
+      (hits || []).forEach((h) => {
+        const m = lyricMetaMatch(track, h);
+        if (m) ranked.push({ h: h, m: m });
+      });
+      ranked.sort((a, b) => (b.m.score - a.m.score) || ((a.m.durationDiff || 0) - (b.m.durationDiff || 0)));
+      for (let i = 0; i < ranked.length && i < 3; i++) {
+        let raw = '';
+        try { raw = await fetchLyricsQQByCand(ranked[i].h); } catch (_) { raw = ''; }
+        const v = parseValidatedLyrics(raw, track);
+        if (v) return Object.assign(v, { _score: ranked[i].m.score + (v.synced ? 25 : 0) + Math.min(10, v.meaningful / 4), _source: 'qq', _providerRank: 2 });
+      }
+    }
+    return null;
+  }
+
+  async function searchLrclibLyrics(track, queryList) {
+    const paramsList = [];
+    const titles = lyricTitleVariants(track.title);
+    const cleanTitle = titles.length > 1 ? titles[titles.length - 1] : titles[0];
+    const rawArtist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
+    const hasArtist = rawArtist && !isPlaceholderLyricArtist(rawArtist);
+    if (cleanTitle) {
+      const p = { track_name: cleanTitle };
+      if (hasArtist) p.artist_name = rawArtist;
+      paramsList.push(p);
+    }
+    if (queryList && queryList.length) paramsList.push({ q: queryList[0] });
+    const seenIds = new Set();
+    for (let pi = 0; pi < paramsList.length; pi++) {
+      let list = [];
+      try {
+        const u = 'https://lrclib.net/api/search?' + new URLSearchParams(paramsList[pi]).toString();
+        const r = await fetchJSON(u, { headers: { 'Accept': 'application/json' } }, 7000);
+        list = Array.isArray(r) ? r : [];
+      } catch (_) { list = []; }
+      const ranked = [];
+      list.forEach((x) => {
+        if (!x || seenIds.has(x.id)) return;
+        const h = {
+          title: x.trackName || x.name || '',
+          artist: x.artistName || '',
+          album: x.albumName || '',
+          duration: Number(x.duration) || 0
+        };
+        const m = lyricMetaMatch(track, h);
+        if (m) ranked.push({ x: x, h: h, m: m });
+      });
+      ranked.sort((a, b) => (b.m.score - a.m.score) || ((a.m.durationDiff || 0) - (b.m.durationDiff || 0)) || ((b.x.syncedLyrics ? 1 : 0) - (a.x.syncedLyrics ? 1 : 0)));
+      for (let i = 0; i < ranked.length && i < 3; i++) {
+        const x = ranked[i].x;
+        if (x.id != null) seenIds.add(x.id);
+        const raw = x.syncedLyrics || x.plainLyrics || '';
+        const v = parseValidatedLyrics(raw, track);
+        if (v) return Object.assign(v, { _score: ranked[i].m.score + (v.synced ? 25 : 0) + Math.min(10, v.meaningful / 4), _source: 'lrclib', _providerRank: 1 });
+      }
+    }
+    return null;
+  }
+
+  async function searchNeteaseLyrics(track, queryList) {
+    for (let qi = 0; qi < Math.min(2, queryList.length); qi++) {
+      let hits = [];
+      try { hits = await searchNetease(queryList[qi], 8); } catch (_) { hits = []; }
+      const ranked = [];
+      (hits || []).forEach((h) => {
+        const m = lyricMetaMatch(track, h);
+        if (m) ranked.push({ h: h, m: m });
+      });
+      ranked.sort((a, b) => (b.m.score - a.m.score) || ((a.m.durationDiff || 0) - (b.m.durationDiff || 0)));
+      for (let i = 0; i < ranked.length && i < 2; i++) {
+        let rawObj = null;
+        try { rawObj = await fetchLyricsNeteaseByCand(ranked[i].h); } catch (_) { rawObj = null; }
+        const raw = rawObj && rawObj.lrc || '';
+        const v = parseValidatedLyrics(raw, track);
+        if (v) return Object.assign(v, { _score: ranked[i].m.score + (v.synced ? 20 : 0) + Math.min(10, v.meaningful / 4), _source: 'netease', _providerRank: 0 });
+      }
+    }
+    return null;
   }
 
   async function fetchLyricsForTrack(track) {
@@ -1982,17 +2199,20 @@
     if (track.isLocal && !(Array.isArray(track.candidates) && track.candidates.length)) return { lines: [], state: 'none' };
     const cands = Array.isArray(track.candidates) ? track.candidates : [];
     const mainArtist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
-    const lyrQuery = mainArtist && mainArtist !== '未知歌手' ? (track.title + ' ' + mainArtist) : track.title;
+    // V1.5.4：B 站导入的曲目只认 B 站音频，歌词按「歌名 + 歌手 / 视频分 P 标题」多源严格匹配
+    const isBiliTrack = !!(track.bili || track.source === 'bilibili');
+    const usableCands = isBiliTrack ? cands.filter(c => c && c.source === 'bilibili') : cands;
 
     // 1) 汽水：resolve 时通常已带逐句歌词
     if (track.lyrics && track.lyrics.length) {
-      return { lines: track.lyrics, state: track.lyricsState || 'synced' };
+      const chk = lyricContentCheck(track.lyrics);
+      if (chk.ok) return { lines: track.lyrics, state: track.lyricsState || 'synced' };
     }
-    const qs = cands.find(c => c.source === 'qishui');
+    const qs = usableCands.find(c => c.source === 'qishui');
     if (qs) {
       try {
         const s = await fetchQishuiShare(qs.sourceId);
-        if (s.lyrics && s.lyrics.length) {
+        if (s.lyrics && s.lyrics.length && lyricContentCheck(s.lyrics).ok) {
           let lines = s.lyrics;
           let transLrc = (qs.meta && qs.meta.transLrc) || '';
           if (!transLrc && looksJapanese(lines)) {
@@ -2009,61 +2229,42 @@
       } catch (_) {}
     }
 
-    // 2) 网易云
-    const ne = cands.find(c => c.source === 'netease');
+    // 2) 网易云候选（歌词必须是正常正文，不能是纯音乐占位）
+    const ne = usableCands.find(c => c.source === 'netease');
     if (ne) {
       const rawObj = await fetchLyricsNeteaseByCand(ne);
-      const p = parseLrc(rawObj.lrc || '');
-      if (p.lines.length) {
-        let lines = p.lines.map(l => ({ t: l.t, text: l.text, tr: '' }));
+      const v = parseValidatedLyrics(rawObj.lrc || '', track);
+      if (v) {
+        let lines = v.lines;
         if (rawObj.tlyric) lines = alignTranslation(lines, rawObj.tlyric);
-        return { lines: lines, state: p.synced ? 'synced' : 'plain' };
+        return { lines: lines, state: v.state };
       }
     }
 
-    // 3) QQ
-    const qq = cands.find(c => c.source === 'qq');
+    // 3) QQ 候选
+    const qq = usableCands.find(c => c.source === 'qq');
     if (qq) {
       const raw = await fetchLyricsQQByCand(qq);
-      const p = parseLrc(raw);
-      if (p.lines.length) return { lines: p.lines.map(l => ({ t: l.t, text: l.text, tr: '' })), state: p.synced ? 'synced' : 'plain' };
+      const v = parseValidatedLyrics(raw, track);
+      if (v) return { lines: v.lines, state: v.state };
     }
 
-    // 4) 动态：用歌名去网易云/QQ 搜一条再取歌词
-    try {
-      const hits = await searchNetease(lyrQuery, 3);
-      const tKey = foldText(track.title);
-      const match = hits.find(h => foldText(h.title) === tKey) || hits[0];
-      if (match) {
-        const rawObj = await fetchLyricsNeteaseByCand(match);
-        const p = parseLrc(rawObj.lrc || '');
-        if (p.lines.length) {
-          let lines = p.lines.map(l => ({ t: l.t, text: l.text, tr: '' }));
-          if (rawObj.tlyric) lines = alignTranslation(lines, rawObj.tlyric);
-          return { lines: lines, state: p.synced ? 'synced' : 'plain' };
-        }
-      }
-    } catch (_) {}
-    try {
-      const hits = await searchQQ(lyrQuery, 3);
-      const tKey = foldText(track.title);
-      const match = hits.find(h => foldText(h.title) === tKey) || hits[0];
-      if (match) {
-        const raw = await fetchLyricsQQByCand(match);
-        const p = parseLrc(raw);
-        if (p.lines.length) return { lines: p.lines.map(l => ({ t: l.t, text: l.text, tr: '' })), state: p.synced ? 'synced' : 'plain' };
-      }
-    } catch (_) {}
+    // 4) 按歌名/歌手/视频分P标题多查询：QQ 音乐 + LRCLIB 并行；严格校验歌手、版本、时长、正文
+    const queryList = lyricSearchQueries(track);
+    const dynamic = await Promise.all([
+      searchQQLyrics(track, queryList).catch(() => null),
+      searchLrclibLyrics(track, queryList).catch(() => null)
+    ]);
+    let best = null;
+    dynamic.forEach((r) => {
+      if (!r) return;
+      if (!best || r._score > best._score || (r._score === best._score && (r._providerRank || 0) > (best._providerRank || 0))) best = r;
+    });
+    if (best) return { lines: best.lines, state: best.state };
 
-    // 5) LRCLIB
-    try {
-      const p = new URLSearchParams({ track_name: track.title, artist_name: mainArtist || track.artist || '' });
-      const list = await fetchJSON('https://lrclib.net/api/search?' + p.toString(), {}, 6000);
-      const hit = Array.isArray(list) ? (list.find(x => x && x.syncedLyrics) || list[0]) : null;
-      const raw = (hit && (hit.syncedLyrics || hit.plainLyrics)) || '';
-      const parsed = parseLrc(raw);
-      if (parsed.lines.length) return { lines: parsed.lines.map(l => ({ t: l.t, text: l.text, tr: '' })), state: parsed.synced ? 'synced' : 'plain' };
-    } catch (_) {}
+    // 5) 网易云动态兜底（仍走同样的严格匹配与正文校验）
+    const neDyn = await searchNeteaseLyrics(track, queryList).catch(() => null);
+    if (neDyn) return { lines: neDyn.lines, state: neDyn.state };
 
     return { lines: [], state: 'none' };
   }
