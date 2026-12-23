@@ -193,14 +193,14 @@
 
   // V1.0.11：从「我的喜欢」/最近播放学习风格，并把这些风格的新歌关键词优先用于默认模式
   const POP_STYLE_PROFILES = [
-    { id: 'douyin', re: /抖音|热梗|爆款|热歌|翻唱|慢摇|降调|dj|remix|卡点|bgm|混音|摇歌/i, kws: ['2026 抖音热歌 爆款', '抖音热梗 翻唱 2026', '抖音爆款 BGM 2026'] },
-    { id: 'anime', re: /二次元|动漫|电音|电子|funk|phonk|eurobeat|nightcore|赛博|vocaloid|初音|op|ed|高燃|崩坏|原神/i, kws: ['二次元 电音 高燃', '动漫 电音 2026', 'Funk 电子 2026', 'Phonk 2026'] },
-    { id: 'ambient', re: /纯音乐|伴奏|钢琴|氛围|ambient|lo-?fi|轻音乐|治愈|雨声|夜色|星河|静谧/i, kws: ['氛围感 纯音乐 热门', '氛围感 热歌 2026', '轻音乐 新歌 2026'] },
-    { id: 'guofeng', re: /国风|戏腔|古风|民乐|琵琶|古筝|二胡|新中式|山河|长安|江南|江湖/i, kws: ['新中式 国风 新歌', '国风 戏腔 2026', '古风 新歌 2026'] },
-    { id: 'game', re: /游戏|王者|原神|崩坏|bgm|战歌|高燃|boss|混剪|ost|原声带/i, kws: ['游戏 高燃 BGM 2026', '王者荣耀 BGM 高燃', '动漫 高燃 战歌'] },
-    { id: 'emo', re: /emo|伤感|治愈|情绪|遗憾|孤独|晚风|心事|想见|泪|失恋/i, kws: ['2026 情绪 热歌', '抖音 治愈 新歌 2026', '氛围感 热歌 2026'] },
-    { id: 'rap', re: /说唱|rap|hip-?hop|trap|押韵|flow|rapper|diss/i, kws: ['说唱 新歌 2026', 'RAP 2026 新歌', 'HipHop 新歌 2026'] },
-    { id: 'global', re: /slowed|reverb|midnight|neon|love|baby|night|city|欧美|海外|新歌速递|k-?pop|韩语|韩系|女团|男团|blackpink|bts|ive|aespa|newjeans|j-?pop|日语|日文|yoasobi|米津|ado|aimer/i, kws: ['欧美 暗调 新歌 2026', 'K-Pop 新歌 2026', '日语 新歌 2026', '2026 新歌速递'] }
+    { id: 'douyin', re: /抖音|热梗|爆款|热歌|翻唱|慢摇|降调|dj|remix|卡点|bgm|混音|摇歌/i, kws: ['2026 抖音热歌 爆款', '抖音热梗 翻唱 2026', '抖音爆款 BGM 2026'], webKws: ['抖音热歌2026', '热梗翻唱', '慢摇2026'] },
+    { id: 'anime', re: /二次元|动漫|电音|电子|funk|phonk|eurobeat|nightcore|赛博|vocaloid|初音|op|ed|高燃|崩坏|原神/i, kws: ['二次元 电音 高燃', '动漫 电音 2026', 'Funk 电子 2026', 'Phonk 2026'], webKws: ['二次元电音', 'Funk 音乐', 'Phonk'] },
+    { id: 'ambient', re: /纯音乐|伴奏|钢琴|氛围|ambient|lo-?fi|轻音乐|治愈|雨声|夜色|星河|静谧/i, kws: ['氛围感 纯音乐 热门', '氛围感 热歌 2026', '轻音乐 新歌 2026'], webKws: ['氛围感纯音乐', '轻音乐纯音乐'] },
+    { id: 'guofeng', re: /国风|戏腔|古风|民乐|琵琶|古筝|二胡|新中式|山河|长安|江南|江湖/i, kws: ['新中式 国风 新歌', '国风 戏腔 2026', '古风 新歌 2026'], webKws: ['国风新歌', '新中式国风'] },
+    { id: 'game', re: /游戏|王者|原神|崩坏|bgm|战歌|高燃|boss|混剪|ost|原声带/i, kws: ['游戏 高燃 BGM 2026', '王者荣耀 BGM 高燃', '动漫 高燃 战歌'], webKws: ['游戏高燃BGM', '动漫高燃BGM'] },
+    { id: 'emo', re: /emo|伤感|治愈|情绪|遗憾|孤独|晚风|心事|想见|泪|失恋/i, kws: ['2026 情绪 热歌', '抖音 治愈 新歌 2026', '氛围感 热歌 2026'], webKws: ['2026最新热歌', '氛围感纯音乐'] },
+    { id: 'rap', re: /说唱|rap|hip-?hop|trap|押韵|flow|rapper|diss/i, kws: ['说唱 新歌 2026', 'RAP 2026 新歌', 'HipHop 新歌 2026'], webKws: ['说唱新歌', 'R&B新歌'] },
+    { id: 'global', re: /slowed|reverb|midnight|neon|love|baby|night|city|欧美|海外|新歌速递|k-?pop|韩语|韩系|女团|男团|blackpink|bts|ive|aespa|newjeans|j-?pop|日语|日文|yoasobi|米津|ado|aimer/i, kws: ['欧美 暗调 新歌 2026', 'K-Pop 新歌 2026', '日语 新歌 2026', '2026 新歌速递'], webKws: ['欧美新歌', 'K-Pop新歌', '日语新歌'] }
   ];
   // 默认模式的关键词分组：每次刷新从不同风格组各取一个，避免连续刷到同一类
   const POP_KEYWORD_GROUPS = [
@@ -230,9 +230,11 @@
     const prof = userStyleProfiles();
     const out = [];
     const used = state.feedUsedKws.pop || [];
+    const useWeb = webDirectOnly();
     for (const x of prof) {
-      const fresh = x.p.kws.filter((k) => used.indexOf(k) < 0);
-      const arr = fresh.length ? fresh : x.p.kws;
+      const srcKws = useWeb ? (x.p.webKws || x.p.kws) : x.p.kws;
+      const fresh = srcKws.filter((k) => used.indexOf(k) < 0);
+      const arr = fresh.length ? fresh : srcKws;
       const pick = arr[Math.floor(Math.random() * arr.length)];
       if (pick && out.indexOf(pick) < 0) out.push(pick);
       if (out.length >= count) break;
@@ -1445,7 +1447,10 @@
     // V1.0.11：默认模式优先带上从「我的喜欢」学到的风格关键词
     if (mode === 'pop') {
       learnedStyleKeywords(Math.min(2, count)).forEach(pushUnique);
-      const groups = POP_KEYWORD_GROUPS.slice();
+      // 公开网页版只有 QQ 搜索可用，短关键词的搜索结果更准（带空格/年份长句容易搜出老歌）
+      const groups = webDirectOnly()
+        ? POP_STYLE_PROFILES.map((p) => (p.webKws || []).slice()).filter((g) => g.length)
+        : POP_KEYWORD_GROUPS.slice();
       // 优先从未用过的组里选，且组顺序随机，保证每次刷新风格不重样
       for (let i = groups.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const tmp = groups[i]; groups[i] = groups[j]; groups[j] = tmp; }
       for (const g of groups) {
