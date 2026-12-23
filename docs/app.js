@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.12 · app.js（安卓新版；含网页版 70% 汽水默认流修复）
+   随听音乐 V1.0.13 · app.js（默认模式绑定所选平台官方推荐流）
    - 随听：抖音式上下滑刷歌（默认「流行」+ 打游戏 / 动感健身 / 日语），
      音源比例 70% 汽水 → 20% 网易云 → 10% 其它，按常听平台自适应；
      混入汽水视频卡（横屏播放 + 旋转动画）
@@ -15,8 +15,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.11：当前版本 & 更新检测（优先 Pages latest.json 的百度网盘下载链接，GitHub API 兜底）
-  const APP_VERSION = '1.0.12';
-  const APP_VERSION_CODE = 12;
+  const APP_VERSION = '1.0.13';
+  const APP_VERSION_CODE = 13;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -192,6 +192,15 @@
   const FEED_VIDEO_KWS = ['2026 抖音热歌 爆款', '电音 卡点 2026', '动漫 电音 高燃', '说唱 新歌 2026', 'K-Pop 新歌 2026', 'DJ 慢摇 2026', '二次元 电子 2026', 'Phonk 卡点 2026', '王者荣耀 BGM 高燃', '游戏 高燃 混剪', '氛围感 纯音乐 风景', '新中式 国风 混音', '真人翻唱 剧情 热歌 2026', '欧美 暗调 新歌 2026', '摇 电子 舞曲 2026', 'Funk 卡点 2026'];
 
   // V1.0.11：从「我的喜欢」/最近播放学习风格，并把这些风格的新歌关键词优先用于默认模式
+  const FEED_SOURCE_OPTIONS = [
+    { id: 'qishui', name: '汽水音乐', desc: '默认 · 汽水音乐官方发现页推荐流' },
+    { id: 'netease', name: '网易云音乐', desc: '网易云音乐官方新歌推荐' },
+    { id: 'qq', name: 'QQ音乐', desc: 'QQ音乐官方热歌榜 / 新歌榜' }
+  ];
+  function feedSourceOption(id) {
+    const safe = (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(id) : (String(id || 'qishui') === 'netease' || String(id || 'qishui') === 'qq' ? String(id) : 'qishui');
+    return FEED_SOURCE_OPTIONS.find((x) => x.id === safe) || FEED_SOURCE_OPTIONS[0];
+  }
   const POP_STYLE_PROFILES = [
     { id: 'douyin', re: /抖音|热梗|爆款|热歌|翻唱|慢摇|降调|dj|remix|卡点|bgm|混音|摇歌/i, kws: ['2026 抖音热歌 爆款', '抖音热梗 翻唱 2026', '抖音爆款 BGM 2026'], webKws: ['抖音热歌2026', '热梗翻唱', '慢摇2026'] },
     { id: 'anime', re: /二次元|动漫|电音|电子|funk|phonk|eurobeat|nightcore|赛博|vocaloid|初音|op|ed|高燃|崩坏|原神/i, kws: ['二次元 电音 高燃', '动漫 电音 2026', 'Funk 电子 2026', 'Phonk 2026'], webKws: ['二次元电音', 'Funk 音乐', 'Phonk'] },
@@ -321,7 +330,7 @@
     blocked: [],
     taste: { artists: {}, titles: {}, sourcePlays: {} },
 
-    settings: { likesBg: '', speed: 1 },
+    settings: { likesBg: '', speed: 1, feedPlatform: 'qishui' },
     hotCharts: {},
     hotChartAt: {},
     videoMode: false,
@@ -373,6 +382,8 @@
       'pd-batch-foot', 'modal-pd-sort', 'pd-sort-options', 'modal-batch-addto', 'batch-addto-list',
       'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go', 'update-later',
       'settings-check-update', 'settings-version-sub',
+      // V1.0.13
+      'settings-feed-source', 'settings-feed-source-sub', 'modal-feed-source', 'feed-source-options',
       // V1.0.10（安卓版）
       'import-pick-mp4', 'import-mp4-note', 'import-mp4-input', 'import-mp4-list',
       'comments-match', 'comments-sources', 'comments-more'
@@ -421,7 +432,7 @@
   function persistNow() {
     try {
       const data = {
-        v: 112,
+        v: 113,
         view: state.view,
         feedMode: state.feedMode,
         feedPools: state.feedPools,
@@ -498,7 +509,13 @@
       if (raw.remote && typeof raw.remote === 'object') state.remote = raw.remote;
       if (Array.isArray(raw.blocked)) state.blocked = raw.blocked.filter(Boolean);
       if (raw.taste && typeof raw.taste === 'object') state.taste = { artists: raw.taste.artists || {}, titles: raw.taste.titles || {}, sourcePlays: raw.taste.sourcePlays || {} };
-      if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: String(raw.settings.likesBg || ''), speed: normalizeSpeed(raw.settings.speed) };
+      if (Number(raw.v) < 113) {
+        state.feedPools.pop = [];
+        state.feedIndex.pop = 0;
+        state.feedPoolAt.pop = 0;
+        state.feedUsedKws.pop = [];
+      }
+      if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: String(raw.settings.likesBg || ''), speed: normalizeSpeed(raw.settings.speed), feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(raw.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(raw.settings.feedPlatform) ? raw.settings.feedPlatform : 'qishui') };
       if (Array.isArray(raw.searchHistory)) state.searchHistory = raw.searchHistory.filter(Boolean).slice(0, 12);
       if (Array.isArray(raw.queue)) state.queue = raw.queue.filter(Boolean);
       state.queueIndex = Number.isInteger(raw.queueIndex) ? raw.queueIndex : -1;
@@ -1652,7 +1669,6 @@
       if (state.blocked.includes(t.id)) continue;
       if (state.unplayable && state.unplayable[t.id]) continue;
       if (t.duration && t.duration < 25) continue;
-      if (mode === 'pop' && !isFreshPopTrack(t)) continue;
       seen.add(t.id);
       registerRemote(t);
       addedIds.push(t.id);
@@ -1685,70 +1701,24 @@
         kwsUse = fk.length ? fk : kws.slice(0, 2);
       }
 
-      // V1.0.11：默认模式渐进式加载 —— 谁先返回先渲染，不再等所有源 + 视频全部返回
+      // V1.0.13：默认模式完全绑定设置里选中的平台官方推荐流，不再混用自建曲库
       if (mode === 'pop') {
-        const directWeb = webDirectOnly();
-        // 网页版：读取同源静态汽水曲库（GitHub Actions 定时刷新）；App 端仍走汽水推荐流
-        const feedP = directWeb
-          ? S.fetchQishuiCatalog().then((rows) => S.dedupeAndMerge(rows || [])).catch(() => [])
-          : S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []);
-        const searchPs = kwsUse.map((kw) => searchFeedByWeights(kw, 18, 2600).catch(() => []));
-        const slots = [feedP].concat(searchPs);
-        const results = new Array(slots.length).fill(null);
-        let videoP = Promise.resolve([]);
-        if (!directWeb) {
-          const videoPoolK = FEED_VIDEO_KWS.slice();
-          const videoPicks = [];
-          while (videoPicks.length < 2 && videoPoolK.length) videoPicks.push(videoPoolK.splice(Math.floor(Math.random() * videoPoolK.length), 1)[0]);
-          videoP = Promise.all(videoPicks.map((k) => S.searchQishuiVideo(k, 3).catch(() => [])))
-            .then((bs) => interleaveShuffle(bs)).catch(() => []);
-        }
-
-        const makeMixed = (maxTotal) => {
-          const limit = maxTotal || (opts.refresh ? 26 : 22);
-          const feedRows = sortFreshRows((results[0] || []).filter(isFreshPopTrack));
-          const searchBatches = results.slice(1).map((b) => (b || []).filter(isFreshPopTrack));
-          if (directWeb) {
-            // 网页版：70% 汽水音乐 + 30% QQ 音乐，且按本次风格词/「我的喜欢」优先挑汽水曲目
-            const qqRows = interleaveShuffle(searchBatches);
-            const qsRows = prioritizeQishuiRows(feedRows, kwsUse);
-            return mixQishuiQQ(qsRows, qqRows, limit);
-          }
-          // 关键词定向结果排前，汽水默认流作为补充，避免默认流里偶发老歌占首屏
-          return interleaveShuffle(searchBatches).concat(feedRows);
-        };
-        const hasUsable = () => {
-          if (directWeb) {
-            // 先等汽水目录回来；再等至少一个 QQ 关键词回来（最多等 1.5s 兜底），保证首屏就是 7:3 混合
-            if (results[0] === null) return false;
-            const qqHasRows = results.slice(1).some((r) => Array.isArray(r) && r.length > 0);
-            const qqPending = results.slice(1).some((r) => r === null);
-            if (qqPending && !qqHasRows) return false;
-          }
-          const m = makeMixed();
-          for (let i = 0; i < m.length; i++) {
-            const t = m[i];
-            if (t && t.id && !state.blocked.includes(t.id) && !(state.unplayable && state.unplayable[t.id])) return true;
-          }
-          return false;
-        };
-        let resolveFirstUsable;
-        const firstUsableP = new Promise((resolve) => { resolveFirstUsable = resolve; });
-        const allSettledP = Promise.all(slots.map((p, idx) => p.then((rows) => {
-          results[idx] = rows || [];
-          try { if (hasUsable()) resolveFirstUsable(); } catch (_) {}
-        }).catch(() => { results[idx] = []; })));
-
-        await Promise.race([firstUsableP, allSettledP, new Promise((r) => setTimeout(r, 1500))]);
-        // 第一批可用结果到齐后，多给其他关键词 220ms 汇总，让首屏风格更混合
-        await Promise.race([allSettledP, new Promise((r) => setTimeout(r, 120))]);
+        const src = S.normalizeFeedSource(state.settings && state.settings.feedPlatform);
+        const srcLabel = S.SOURCE_LABELS[src] || '官方';
+        state._feedLoadingText = '正在加载「' + srcLabel + '」官方推荐…';
+        updateFeedLoadingUI();
+        let rows = [];
+        try { rows = await withSoftTimeout(S.fetchPlatformFeed(src, 48), 7000); } catch (_) { rows = []; }
         if (state._feedLoadSeq !== loadSeq) return;
-        let addedIds = addTracksToFeedPool(mode, makeMixed(), pool, opts, opts.refresh ? 26 : 22);
-        if (!addedIds.length) {
-          // 1.5 秒内还没有可用结果：继续等第一批返回（最多再等 5 秒），避免首屏空白
-          await Promise.race([firstUsableP, allSettledP, new Promise((r) => setTimeout(r, 5000))]);
-          if (state._feedLoadSeq !== loadSeq) return;
-          addedIds = addTracksToFeedPool(mode, makeMixed(), pool, opts, opts.refresh ? 26 : 22);
+        rows = S.dedupeAndMerge(Array.isArray(rows) ? rows : []);
+        let addedIds = addTracksToFeedPool(mode, shuffle(rows.slice()), pool, opts, opts.refresh ? 26 : 22);
+        if (!addedIds.length && !rows.length) {
+          try {
+            const retry = await withSoftTimeout(S.fetchPlatformFeed(src, 48), 7000);
+            if (state._feedLoadSeq !== loadSeq) return;
+            const retryRows = S.dedupeAndMerge(Array.isArray(retry) ? retry : []);
+            addedIds = addTracksToFeedPool(mode, shuffle(retryRows.slice()), pool, opts, opts.refresh ? 26 : 22);
+          } catch (_) {}
         }
         state.feedPools[mode] = opts.refresh ? addedIds : pool.concat(addedIds);
         if (opts.refresh) state.feedIndex[mode] = 0;
@@ -1764,37 +1734,7 @@
           state._feedRefreshPending = false;
           loadFeedBatch(mode, { refresh: true, autoplay: true });
         }
-
-        // 后台补齐：其余搜索源/视频返回后只追加到池子尾部，不打断正在播放的这首歌
-        (async () => {
-          try {
-            await allSettledP;
-            if (state._feedLoadSeq !== loadSeq) return;
-            const curPool = state.feedPools[mode] || [];
-            const more = addTracksToFeedPool(mode, makeMixed(MODE_POOL_MAX), curPool, { refresh: false }, Math.max(0, MODE_POOL_MAX - curPool.length));
-            if (more.length) {
-              state.feedPools[mode] = curPool.concat(more);
-              schedulePersist();
-              if (state.view === 'feed' && state.feedMode === mode && !state.currentTrackId) renderFeed();
-            }
-            const videoCands = await videoP.catch(() => []);
-            if (state._feedLoadSeq !== loadSeq) return;
-            const poolNow = state.feedPools[mode] || [];
-            const seenVid = new Set();
-            const vids = (videoCands || []).map(videoCandToTrack).filter((t) => {
-              if (!t || !t.id || state.blocked.includes(t.id) || (state.unplayable && state.unplayable[t.id])) return false;
-              if (poolNow.includes(t.id) || seenVid.has(t.id)) return false;
-              seenVid.add(t.id);
-              return true;
-            });
-            if (vids.length) {
-              const add = [];
-              vids.slice(0, 3).forEach((vt) => { registerRemote(vt); add.push(vt.id); });
-              state.feedPools[mode] = poolNow.concat(add);
-              schedulePersist();
-            }
-          } catch (_) {}
-        })();
+        if (!addedIds.length) toast('官方推荐加载失败，稍后再试');
         return;
       }
 
@@ -3301,7 +3241,33 @@
   function openSettingsModal() {
     if (el.settings_bg_note) el.settings_bg_note.textContent = (state.settings && state.settings.likesBg) ? '当前：已使用自定义背景图（覆盖整个 App）' : '当前：默认背景';
     if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 优先读取线上更新源（支持网盘 / Release 直链）';
+    const opt = feedSourceOption(state.settings && state.settings.feedPlatform);
+    if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = '当前：' + opt.name + ' · 官方推荐流';
     openModal('modal-settings');
+  }
+  function openFeedSourceModal() {
+    if (!el.feed_source_options) return;
+    const cur = feedSourceOption(state.settings && state.settings.feedPlatform).id;
+    el.feed_source_options.innerHTML = FEED_SOURCE_OPTIONS.map((o) =>
+      '<button type="button" class="sheet-option' + (o.id === cur ? ' active' : '') + '" data-feed-source="' + o.id + '">' +
+      '<span>' + esc(o.name) + '<span class="opt-sub">' + esc(o.desc) + '</span></span>' +
+      '<span class="opt-check">' + (o.id === cur ? '✓' : '') + '</span></button>'
+    ).join('');
+    openModal('modal-feed-source');
+  }
+  function setFeedPlatform(id) {
+    const opt = feedSourceOption(id);
+    if ((state.settings.feedPlatform || 'qishui') === opt.id) { closeModal('modal-feed-source'); return; }
+    state.settings.feedPlatform = opt.id;
+    state.feedPools.pop = [];
+    state.feedIndex.pop = 0;
+    state.feedPoolAt.pop = 0;
+    state.feedUsedKws.pop = [];
+    schedulePersist();
+    if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = '当前：' + opt.name + ' · 官方推荐流';
+    closeModal('modal-feed-source');
+    toast('默认模式已切换为「' + opt.name + '」官方推荐');
+    if (state.feedMode === 'pop') loadFeedBatch('pop', { refresh: true, autoplay: true });
   }
   function onLikesBgPicked(e) {
     const file = e.target.files && e.target.files[0];
@@ -3515,10 +3481,10 @@
     if (id === 'modal-more') { const sp = $('modal-speed'); if (sp) sp.classList.add('hidden'); }
   }
   function anyModalOpen() {
-    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
   }
   function closeTopModal() {
-    const order = ['modal-update', 'modal-speed', 'modal-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
+    const order = ['modal-update', 'modal-speed', 'modal-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
     for (const id of order) {
       const m = $(id);
       if (m && !m.classList.contains('hidden')) { closeModal(id); return true; }
@@ -4834,6 +4800,11 @@
     el.settings_bg_pick.addEventListener('click', () => { try { el.settings_bg_file.click(); } catch (_) {} });
     el.settings_bg_reset.addEventListener('click', resetLikesBg);
     el.settings_bg_file.addEventListener('change', onLikesBgPicked);
+    if (el.settings_feed_source) el.settings_feed_source.addEventListener('click', openFeedSourceModal);
+    if (el.feed_source_options) el.feed_source_options.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-feed-source]');
+      if (btn) setFeedPlatform(btn.dataset.feedSource);
+    });
     if (el.settings_check_update) el.settings_check_update.addEventListener('click', () => { checkForUpdate(true); });
     if (el.update_go) el.update_go.addEventListener('click', doUpdateNow);
 

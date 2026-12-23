@@ -17,7 +17,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <link rel="stylesheet" href="style.css?v=114" />
+  <link rel="stylesheet" href="style.css?v=115" />
   <style>html,body{background:#000;}</style>
 </head>
 <body>
@@ -159,7 +159,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.0.12</div>
+        <div class="mine-foot">随听音乐 · V1.0.13</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -465,13 +465,27 @@
           <span>恢复默认背景</span>
           <span class="opt-arrow">›</span>
         </button>
+        <button type="button" class="sheet-option" id="settings-feed-source">
+          <span>默认模式音源<span class="opt-sub" id="settings-feed-source-sub">当前：汽水音乐 · 官方推荐流</span></span>
+          <span class="opt-arrow">›</span>
+        </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.12 · 优先读取线上更新源（支持网盘 / Release 直链）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.13 · 优先读取线上更新源（支持网盘 / Release 直链）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
       <div class="sheet-note" id="settings-bg-note"></div>
       <button type="button" class="sheet-cancel" data-close-modal="modal-settings">关闭</button>
+    </div>
+  </div>
+
+  <!-- ===================== 弹层：默认模式音源 ===================== -->
+  <div id="modal-feed-source" class="modal bottom hidden">
+    <div class="sheet-card">
+      <div class="sheet-title">默认模式音源</div>
+      <div class="sheet-options" id="feed-source-options"></div>
+      <div class="sheet-note">选哪个平台，默认模式就只刷该平台官方推荐流</div>
+      <button type="button" class="sheet-cancel" data-close-modal="modal-feed-source">关闭</button>
     </div>
   </div>
   <input id="settings-bg-file" type="file" accept="image/*" hidden />
@@ -563,9 +577,9 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="platform.js?v=114"></script>
-  <script src="sources.js?v=114"></script>
-  <script src="localmedia.js?v=114"></script>
-  <script src="app.js?v=114"></script>
+  <script src="platform.js?v=115"></script>
+  <script src="sources.js?v=115"></script>
+  <script src="localmedia.js?v=115"></script>
+  <script src="app.js?v=115"></script>
 </body>
 </html>

@@ -1,19 +1,19 @@
 {
- "tag_name": "v1.0.12",
- "web_tag_name": "v1.0.12",
- "name": "V1.0.12 · 随听音乐",
- "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.12",
- "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.12",
- "body": "1. 网页版默认流改为 70% 汽水音乐 + 30% QQ 音乐：接入同源静态汽水曲库（每 30 分钟自动刷新），按「我的喜欢」与本次风格关键词优先挑选汽水曲目，过滤合集 / 串烧 / 老歌\n2. 网页版打开即最新版：不显示检查更新入口、不弹更新提示\n3. 网页版首屏加载优化：汽水分阶段加载、QQ 短风格关键词、跳过前置直链 HEAD 体检\n4. 安卓端保留更新提示：「下次更新」关闭后下次启动仍再次弹出；支持百度网盘链接与 .apk 直链更新\n5. 默认推荐年轻化：2026 抖音热歌、二次元电音/Funk/Phonk、氛围纯音、新中式国风、游戏高燃 BGM、说唱、日韩欧美新歌，并从「我的喜欢」学习常听风格",
+ "tag_name": "v1.0.13",
+ "web_tag_name": "v1.0.13",
+ "name": "V1.0.13 · 随听音乐",
+ "html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.13",
+ "web_html_url": "https://github.com/miaomiao6163/suiting-music/releases/tag/v1.0.13",
+ "body": "1. 默认模式音源绑定：设置 → 默认模式音源，可选汽水音乐（默认）/ 网易云音乐 / QQ音乐；选哪个平台，默认模式就只加载对应平台的官方推荐流，不再混用自建曲库或关键词搜索\n2. 汽水音乐：直接绑定汽水音乐官方发现页推荐流（/feed/song-tab/），移除全部关键词拼接歌曲\n3. 网易云音乐：绑定网易云官方新歌推荐；QQ音乐：绑定 QQ 音乐官方热歌榜 / 新歌榜（均为官方榜单）\n4. 网页版：GitHub Actions 每 30 分钟抓取三平台官方推荐流生成同源快照，静态站可直接播放，无需跨域\n5. 切换平台立即清空旧推荐池并按新平台重新加载；升级后自动清空旧版混合推荐池\n6. 网页版继续不显示更新入口、不弹更新提示，每次打开即最新版；安卓保留更新提示",
  "assets": [
   {
-   "name": "随听音乐_V1.0.12.apk",
-   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.12/SuiTing-Music-v1.0.12.apk",
-   "url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.12/SuiTing-Music-v1.0.12.apk",
-   "size": 5612822,
+   "name": "随听音乐_V1.0.13.apk",
+   "browser_download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.13/SuiTing-Music-v1.0.13.apk",
+   "url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.13/SuiTing-Music-v1.0.13.apk",
+   "size": 5612849,
    "source": "GitHub Release"
   }
  ],
- "download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.12/SuiTing-Music-v1.0.12.apk",
+ "download_url": "https://github.com/miaomiao6163/suiting-music/releases/download/v1.0.13/SuiTing-Music-v1.0.13.apk",
  "download_source": "GitHub Release"
 }

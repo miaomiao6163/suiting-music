@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Refresh docs/qishui_catalog.json with fresh, full-length Qishui tracks.
+"""Refresh official platform feed snapshots for the static web build.
 
-The public web build (GitHub Pages) cannot call Qishui APIs directly because of
-CORS.  This script runs in GitHub Actions, collects fresh/style-matched Qishui
-tracks with playable (unencrypted) audio URLs, and commits a small static
-catalog that the web app reads same-origin.  Audio URLs are signed and expire
-after ~24h, so the workflow refreshes the catalog periodically.
+GitHub Pages cannot call the music platform APIs directly because of CORS.
+This script runs in GitHub Actions, pulls the platforms' own recommendation
+feeds/charts (no keyword search / no self-built library), resolves playable
+audio URLs, and writes same-origin JSON used by the default feed.
 """
 import concurrent.futures
 import datetime
@@ -249,14 +248,33 @@ def clean_title(t):
     return t
 
 
-def usable_item(it):
-    title = clean_title(it.get('name'))
-    if not title or BAD_TITLE.search(title):
-        return False
-    dur = float(it.get('duration') or 0)
-    if dur < 45 or dur > 900:
-        return False
-    return bool(it.get('id'))
+NETEASE_API = 'https://music.163.com/api'
+NETEASE_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+    'Referer': 'https://music.163.com/',
+}
+QQ_TOPLIST = 'https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg'
+QQ_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+    'Referer': 'https://y.qq.com/',
+}
+VKEYS_BASE = 'https://api.vkeys.cn/v2/music/tencent'
+
+
+def write_feed(path, source, tracks, now):
+    catalog = {
+        'generated_at': now,
+        'generated_at_iso': datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(),
+        'source': source,
+        'count': len(tracks),
+        'expires_at': min([int(t.get('expireAt') or (now + 3600)) for t in tracks] or [now + 3600]),
+        'tracks': tracks,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    tmp.replace(path)
+    print(f'wrote {path} tracks={len(tracks)} bytes={path.stat().st_size}', file=sys.stderr)
 
 
 def resolve_one(tid):
@@ -272,99 +290,25 @@ def resolve_one(tid):
         return None
 
 
-def main():
-    now = int(time.time())
-    found = {}  # id -> item dict
-
-    def add(it, style):
-        tid = str(it.get('id') or '')
-        if not tid or not usable_item(it):
-            return
-        cur = found.get(tid)
-        if not cur:
-            cur = {
-                'id': tid,
-                'title': clean_title(it.get('name')),
-                'artist': it.get('artist') or '未知歌手',
-                'album': it.get('album') or '',
-                'coverUrl': it.get('cover') or it.get('cover_large') or '',
-                'duration': int(round(float(it.get('duration') or 0))),
-                'styles': [],
-            }
-            found[tid] = cur
-        if style and style not in cur['styles']:
-            cur['styles'].append(style)
-
-    # 1) Qishui official recommendation feed (fresh picks)
-    feed_ok = 0
-    try:
-        for it in qishui_feed_open(20):
-            before = len(found)
-            add(it, 'feed')
-            if len(found) > before:
-                feed_ok += 1
-    except Exception as e:  # noqa: BLE001
-        print('feed failed:', e, file=sys.stderr)
-
-    # 2) Style searches via qs.91lx.cn (fast, gives full metadata); fallback to open API search
-    for style, queries in STYLE_QUERIES:
-        for q in queries:
-            items = []
-            try:
-                items = alt_search(q, 20)
-            except Exception as e:  # noqa: BLE001
-                print('alt search failed:', q, e, file=sys.stderr)
-            if not items:
-                try:
-                    items = qishui_search_open(q, 20)
-                except Exception as e:  # noqa: BLE001
-                    print('open search failed:', q, e, file=sys.stderr)
-            n = 0
-            for it in items:
-                if n >= MAX_PER_QUERY:
-                    break
-                before = len(found)
-                add(it, style)
-                if len(found) > before:
-                    n += 1
-
-    # Balance the catalog across every style (so user-style learning always has tracks).
-    selected = []
-    picked = set()
-
-    def pick(tid):
-        if tid in picked or len(selected) >= MAX_TOTAL:
-            return False
-        picked.add(tid)
-        selected.append(tid)
-        return True
-
-    # 1) fresh feed picks first (up to 16)
-    for tid, it in found.items():
-        if len(selected) >= 16:
-            break
-        if 'feed' in it['styles']:
-            pick(tid)
-    # 2) round-robin across style groups so late groups are not starved
-    by_style = {}
-    for tid, it in found.items():
-        for st in it['styles']:
-            by_style.setdefault(st, []).append(tid)
-    for rnd in range(MAX_PER_QUERY):
-        for style, _ in STYLE_QUERIES:
-            for tid in by_style.get(style, [])[rnd:rnd + 1]:
-                pick(tid)
-        if len(selected) >= MAX_TOTAL:
-            break
-    # 3) any remaining candidates fill leftover slots
-    for tid in found.keys():
-        if len(selected) >= MAX_TOTAL:
-            break
-        pick(tid)
-
-    # 4) Resolve full-length unencrypted audio URLs concurrently
-    ids = selected
-    print(f'candidates: {len(ids)} (feed {feed_ok}), resolving...', file=sys.stderr)
+def build_qishui(now):
+    found = {}
+    for _ in range(4):
+        try:
+            items = qishui_feed_open(20)
+        except Exception as e:  # noqa: BLE001
+            print('qishui feed failed:', e, file=sys.stderr)
+            continue
+        for it in items:
+            tid = str(it.get('id') or '')
+            if not tid or tid in found:
+                continue
+            title = clean_title(it.get('name'))
+            if not title:
+                continue
+            found[tid] = it
+        time.sleep(0.5)
+    ids = list(found.keys())[:80]
+    print(f'qishui official feed: {len(ids)} candidates, resolving...', file=sys.stderr)
     resolved = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
         futs = {ex.submit(resolve_one, tid): tid for tid in ids}
@@ -376,7 +320,6 @@ def main():
                 r = None
             if r and r.get('url'):
                 resolved[tid] = r
-
     tracks = []
     for tid in ids:
         it = found[tid]
@@ -384,46 +327,255 @@ def main():
         if not r:
             continue
         dur = int(r.get('duration') or it.get('duration') or 0)
-        if dur < 45:
+        if dur < 30:
             continue
         tracks.append({
             'id': tid,
             'source': 'qishui',
             'sourceId': tid,
-            'title': clean_title(r.get('title')) or it['title'],
-            'artist': it['artist'] or r.get('artist') or '未知歌手',
-            'album': it['album'],
-            'coverUrl': it['coverUrl'] or r.get('coverUrl') or '',
+            'title': clean_title(r.get('title')) or clean_title(it.get('name')),
+            'artist': it.get('artist') or r.get('artist') or '未知歌手',
+            'album': it.get('album') or '',
+            'coverUrl': it.get('cover') or r.get('coverUrl') or '',
             'duration': dur,
             'audioUrl': r['url'],
             'qualityTag': '高音质',
-            'styles': it['styles'],
+            'styles': ['official'],
             'expireAt': expire_from_url(r['url'], now),
         })
+    return tracks
 
-    # keep the freshest / feed picks first, then grouped styles
-    def score(t):
-        return (0 if 'feed' in t['styles'] else 1, t['id'])
-    tracks.sort(key=score)
 
-    catalog = {
-        'generated_at': now,
-        'generated_at_iso': datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(),
-        'source': 'qishui',
-        'count': len(tracks),
-        'expires_at': min([t['expireAt'] for t in tracks] or [now + 3600]),
-        'tracks': tracks,
+def netease_candidate(it):
+    s = (it or {}).get('song') or it or {}
+    sid = s.get('id')
+    if not sid:
+        return None
+    artists = [a.get('name') for a in (s.get('artists') or s.get('ar') or []) if a and a.get('name')]
+    album = s.get('album') or s.get('al') or {}
+    cover = album.get('picUrl') or (it or {}).get('picUrl') or ''
+    dur = int(round(float(s.get('duration') or s.get('dt') or 0) / 1000))
+    return {
+        'id': str(sid),
+        'name': s.get('name') or (it or {}).get('name') or '',
+        'artist': ' / '.join(artists) or '未知歌手',
+        'album': album.get('name') or '',
+        'cover': cover,
+        'duration': dur,
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    tmp = OUT.with_suffix('.json.tmp')
-    tmp.write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    tmp.replace(OUT)
-    style_counts = {}
-    for t in tracks:
-        for s in t['styles']:
-            style_counts[s] = style_counts.get(s, 0) + 1
-    print(f'wrote {OUT} tracks={len(tracks)} bytes={OUT.stat().st_size} styles={style_counts}', file=sys.stderr)
-    if not tracks:
+
+
+def netease_resolve(tid):
+    for br in ('320000', '128000'):
+        try:
+            url = NETEASE_API + '/song/enhance/player/url?id=' + urllib.parse.quote(tid) + '&ids=' + urllib.parse.quote('[' + tid + ']') + '&br=' + br
+            j = http_json(url, timeout=16, headers=NETEASE_HEADERS, tries=2)
+            d = ((j or {}).get('data') or [None])[0]
+            if d and d.get('url') and not d.get('freeTrialInfo'):
+                u = str(d.get('url')).replace('http://', 'https://')
+                brnum = int(d.get('br') or br)
+                return {
+                    'url': u,
+                    'duration': int(round(float(d.get('time') or 0) / 1000)),
+                    'qualityTag': '320k' if brnum >= 320000 else '128k',
+                }
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
+def build_netease(now):
+    try:
+        j = http_json(NETEASE_API + '/personalized/newsong?limit=40', timeout=20, headers=NETEASE_HEADERS)
+    except Exception as e:  # noqa: BLE001
+        print('netease feed failed:', e, file=sys.stderr)
+        return []
+    found = {}
+    for it in ((j or {}).get('result') or []):
+        c = netease_candidate(it)
+        if c and c['id'] not in found and c['name']:
+            found[c['id']] = c
+    ids = list(found.keys())[:40]
+    print(f'netease official feed: {len(ids)} candidates, resolving...', file=sys.stderr)
+    resolved = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        futs = {ex.submit(netease_resolve, tid): tid for tid in ids}
+        for fut in concurrent.futures.as_completed(futs):
+            tid = futs[fut]
+            try:
+                r = fut.result()
+            except Exception:  # noqa: BLE001
+                r = None
+            if r and r.get('url'):
+                resolved[tid] = r
+    tracks = []
+    for tid in ids:
+        it = found[tid]
+        r = resolved.get(tid)
+        if not r:
+            continue
+        dur = int(it.get('duration') or r.get('duration') or 0)
+        if dur < 30:
+            continue
+        tracks.append({
+            'id': tid,
+            'source': 'netease',
+            'sourceId': tid,
+            'title': it['name'],
+            'artist': it['artist'],
+            'album': it['album'],
+            'coverUrl': str(it.get('cover') or '').replace('http://', 'https://'),
+            'duration': dur,
+            'audioUrl': r['url'],
+            'qualityTag': r.get('qualityTag') or '320k',
+            'styles': ['official'],
+            'expireAt': now + 3600,
+            'meta': {'urlId': tid},
+        })
+    return tracks
+
+
+def fetch_qq_candidates():
+    found = {}
+    for topid in ('26', '27', '4', '62', '5'):
+        try:
+            url = QQ_TOPLIST + '?topid=' + topid + '&format=json&num=50&page=1'
+            j = http_json(url, timeout=18, headers=QQ_HEADERS, tries=2)
+        except Exception as e:  # noqa: BLE001
+            print('qq chart failed', topid, e, file=sys.stderr)
+            continue
+        for it in ((j or {}).get('songlist') or []):
+            d = (it or {}).get('data') or {}
+            mid = d.get('songmid') or ''
+            if not mid or mid in found:
+                continue
+            found[mid] = {
+                'id': mid,
+                'name': d.get('songname') or '',
+                'artist': ' / '.join([s.get('name') for s in (d.get('singer') or []) if s and s.get('name')]) or '未知歌手',
+                'album': d.get('albumname') or '',
+                'cover': ('https://y.qq.com/music/photo_new/T002R300x300M000' + d.get('albummid') + '.jpg') if d.get('albummid') else '',
+                'duration': int(d.get('interval') or 0),
+            }
+    return list(found.values())
+
+
+def qq_official_vkey(mid):
+    try:
+        param = {'guid': '10000', 'songmid': [mid], 'songtype': [0], 'uin': '0', 'loginflag': 1, 'platform': '20'}
+        data = {'req_0': {'module': 'vkey.GetVkeyServer', 'method': 'CgiGetVkey', 'param': param},
+                'comm': {'uin': 0, 'format': 'json', 'ct': 24, 'cv': 0}}
+        u = 'https://u.y.qq.com/cgi-bin/musicu.fcg?format=json&data=' + urllib.parse.quote(json.dumps(data))
+        j = http_json(u, timeout=14, headers=QQ_HEADERS, tries=2)
+        inf = ((j.get('req_0') or {}).get('data', {}).get('midurlinfo') or [{}])[0]
+        purl = str(inf.get('purl') or '')
+        if not purl:
+            return None
+        full = 'https://ws.stream.qqmusic.qq.com/' + purl.lstrip('/')
+        req = urllib.request.Request(full, headers={'User-Agent': NETEASE_HEADERS['User-Agent'], 'Range': 'bytes=0-1023'})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            ct = str(r.headers.get('content-type') or '').lower()
+            if r.status not in (200, 206) or not ('audio' in ct or 'mpeg' in ct or 'mp4' in ct or 'octet-stream' in ct):
+                return None
+        return {'url': full, 'duration': 0, 'qualityTag': '高音质'}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def qq_resolve(mid):
+    official = qq_official_vkey(mid)
+    if official:
+        return official
+    for q in ('4', '8'):
+        try:
+            url = VKEYS_BASE + '?' + urllib.parse.urlencode({'mid': mid, 'quality': q})
+            j = http_json(url, timeout=16, headers={'User-Agent': NETEASE_HEADERS['User-Agent']}, tries=2)
+            if str(j.get('code')) != '200':
+                continue
+            d = j.get('data')
+            if isinstance(d, list):
+                d = d[0] if d else None
+            if not isinstance(d, dict) or not d.get('url'):
+                continue
+            quality = str(d.get('quality') or '')
+            if '试听' in quality:
+                continue
+            u = str(d['url']).replace('http://', 'https://')
+            # 只保留真正可播的完整音频直链，避免把 404 的试听/失效链接写进快照
+            try:
+                req = urllib.request.Request(u, headers={'User-Agent': NETEASE_HEADERS['User-Agent'], 'Range': 'bytes=0-1023'})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    ct = str(r.headers.get('content-type') or '').lower()
+                    if r.status not in (200, 206) or not ('audio' in ct or 'mpeg' in ct or 'mp4' in ct or 'octet-stream' in ct):
+                        continue
+            except Exception:  # noqa: BLE001
+                continue
+            return {'url': u, 'duration': 0, 'qualityTag': quality or '高音质'}
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
+def build_qq(now):
+    cands = fetch_qq_candidates()
+    ids = cands[:180]
+    print(f'qq official charts: {len(ids)} candidates, resolving...', file=sys.stderr)
+    resolved = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        futs = {ex.submit(qq_resolve, c['id']): c['id'] for c in ids}
+        for fut in concurrent.futures.as_completed(futs):
+            mid = futs[fut]
+            try:
+                r = fut.result()
+            except Exception:  # noqa: BLE001
+                r = None
+            if r and r.get('url'):
+                resolved[mid] = r
+    tracks = []
+    for it in ids:
+        r = resolved.get(it['id'])
+        if not r:
+            continue
+        dur = int(it.get('duration') or r.get('duration') or 0)
+        if dur < 30:
+            continue
+        tracks.append({
+            'id': it['id'],
+            'source': 'qq',
+            'sourceId': it['id'],
+            'title': it['name'],
+            'artist': it['artist'],
+            'album': it['album'],
+            'coverUrl': it.get('cover') or '',
+            'duration': dur,
+            'audioUrl': r['url'],
+            'qualityTag': r.get('qualityTag') or '高音质',
+            'styles': ['official'],
+            'expireAt': now + 3600,
+            'meta': {'mid': it['id']},
+        })
+    return tracks
+
+
+def main():
+    now = int(time.time())
+    ok = 0
+    for name, path, fn in [
+        ('qishui', OUT.parent / 'qishui_catalog.json', build_qishui),
+        ('netease', OUT.parent / 'netease_feed.json', build_netease),
+        ('qq', OUT.parent / 'qq_feed.json', build_qq),
+    ]:
+        try:
+            tracks = fn(now)
+        except Exception as e:  # noqa: BLE001
+            print(f'{name} build failed:', e, file=sys.stderr)
+            tracks = []
+        if tracks:
+            write_feed(path, name, tracks, now)
+            ok += 1
+        else:
+            print(f'{name}: no playable official tracks, keep previous file', file=sys.stderr)
+    if not ok:
         sys.exit(1)
 
 

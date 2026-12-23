@@ -25,6 +25,11 @@
     kugou: '酷狗音乐'
   };
   const SOURCE_SHORT = { qishui: '汽水', netease: '网易云', qq: 'QQ', kuwo: '酷我', kugou: '酷狗' };
+  const FEED_SOURCES = ['qishui', 'netease', 'qq'];
+  function normalizeFeedSource(src) {
+    src = String(src || 'qishui').toLowerCase();
+    return FEED_SOURCES.indexOf(src) >= 0 ? src : 'qishui';
+  }
   const QUALITY_ORDER = ['hires', 'flac', '320', '128'];
   const QUALITY_LABELS = { hires: 'Hi-Res 母带', flac: 'FLAC 无损', '320': '320k 高品质', '128': '128k 标准' };
 
@@ -1052,6 +1057,23 @@
     }
     return out;
   }
+  async function fetchNeteaseOfficialFeed(limit) {
+    limit = limit || 30;
+    const j = await fetchJSON(NETEASE_API + '/personalized/newsong?limit=' + limit, { headers: neteaseHeaders() }, 9000);
+    const out = [];
+    ((j && j.result) || []).forEach((it) => {
+      const s = (it && it.song) || it;
+      if (!s || !s.id) return;
+      const c = neteaseCandFromSong({
+        id: s.id, name: s.name || it.name,
+        artists: s.artists || s.ar || [],
+        album: s.album || s.al || {},
+        duration: s.duration || s.dt || it.duration || 0
+      });
+      if (c) out.push(c);
+    });
+    return out.slice(0, limit);
+  }
 
   // ===========================================================================
   // QQ 音乐 (vkeys)
@@ -1437,13 +1459,22 @@
     return dedupeAndMerge(collected.slice());
   }
 
-  // 公开网页版汽水曲库：由 GitHub Actions 定时刷新为同源静态 JSON，绕开浏览器 CORS，直链约 24h 有效
-  let _qsCatalogCache = null;
-  async function fetchQishuiCatalog(force) {
-    if (!force && _qsCatalogCache && (Date.now() - _qsCatalogCache.at < 2 * 60 * 1000)) return _qsCatalogCache.rows;
+  // 公开网页版平台官方推荐流：GitHub Actions 抓取各平台官方推荐流/榜单生成同源静态 JSON
+  const PLATFORM_FEED_FILES = {
+    qishui: './qishui_catalog.json',
+    netease: './netease_feed.json',
+    qq: './qq_feed.json'
+  };
+  const _platformFeedCache = {};
+  async function fetchPlatformCatalog(source, force) {
+    source = normalizeFeedSource(source);
+    const file = PLATFORM_FEED_FILES[source];
+    if (!file) return [];
+    const c = _platformFeedCache[source];
+    if (!force && c && (Date.now() - c.at < 2 * 60 * 1000)) return c.rows;
     const v = Math.floor(Date.now() / 300000);
-    const res = await fetch('./qishui_catalog.json?v=' + v, { cache: 'no-store' });
-    if (!res || !res.ok) throw new Error('QS_CATALOG_HTTP_' + (res && res.status));
+    const res = await fetch(file + '?v=' + v, { cache: 'no-store' });
+    if (!res || !res.ok) throw new Error('FEED_HTTP_' + (res && res.status));
     const j = await res.json();
     const now = Math.floor(Date.now() / 1000);
     const rows = [];
@@ -1451,32 +1482,60 @@
       if (!t || !t.id || !t.audioUrl) return;
       const exp = Number(t.expireAt) || 0;
       if (exp && exp <= now + 30) return;
+      const sid = String(t.sourceId || t.id);
+      const meta = { qsExpireAt: exp, feedExpireAt: exp, qsStyles: Array.isArray(t.styles) ? t.styles.slice() : [] };
+      if (source === 'qishui') meta.trackId = sid;
+      if (source === 'netease') meta.urlId = sid;
+      if (source === 'qq') meta.mid = sid;
       rows.push({
-        source: 'qishui', sourceId: String(t.sourceId || t.id), title: t.title || '未知曲目',
+        source: source, sourceId: sid, title: t.title || '未知曲目',
         artist: t.artist || '未知歌手', album: t.album || '', coverUrl: t.coverUrl || '',
         duration: Number(t.duration) || 0, audioUrl: t.audioUrl, qualityTag: t.qualityTag || '高音质',
-        preview: false,
-        meta: { trackId: String(t.sourceId || t.id), qsExpireAt: exp, qsStyles: Array.isArray(t.styles) ? t.styles.slice() : [] }
+        preview: false, meta: meta
       });
     });
-    _qsCatalogCache = { at: Date.now(), rows };
+    _platformFeedCache[source] = { at: Date.now(), rows };
     return rows;
+  }
+  async function fetchQishuiCatalog(force) { return fetchPlatformCatalog('qishui', force); }
+
+  // 默认模式官方推荐流入口：App 直连平台官方接口；公开网页读同源官方快照
+  async function fetchPlatformFeed(source, count) {
+    source = normalizeFeedSource(source);
+    count = count || 40;
+    if (source === 'qishui') {
+      if (isPublicWebOrigin()) return await fetchPlatformCatalog('qishui');
+      return (await fetchQishuiFeed(Math.max(40, count))) || [];
+    }
+    if (source === 'netease') {
+      if (isPublicWebOrigin()) return await fetchPlatformCatalog('netease');
+      try {
+        const rows = await fetchNeteaseOfficialFeed(count);
+        if (rows && rows.length) return rows;
+      } catch (_) {}
+      return await fetchNeteaseHotChart(count);
+    }
+    if (source === 'qq') {
+      if (isPublicWebOrigin()) return await fetchPlatformCatalog('qq');
+      return await fetchQQHotChart(count);
+    }
+    return [];
   }
 
   // 解析一个候选音源 → 可播放直链
   async function resolveCandidate(cand, quality) {
     if (!cand) return null;
-    // 汽水目录曲目：优先用已验证的未加密直链；过期时尝试刷新一次目录再拿新直链
-    if (cand.source === 'qishui' && cand.audioUrl) {
-      const exp = Number(cand.meta && cand.meta.qsExpireAt) || 0;
+    // 官方推荐流静态快照（汽水/网易云/QQ）：优先用已验证直链；过期时刷新目录再取新直链
+    if (cand.audioUrl) {
+      const exp = Number((cand.meta && (cand.meta.feedExpireAt || cand.meta.qsExpireAt)) || 0);
       const usable = () => (!exp || exp * 1000 > Date.now() + 15000);
       if (usable()) {
         return { url: cand.audioUrl, preview: false, qualityTag: cand.qualityTag || '高音质', duration: Number(cand.duration) || 0, coverUrl: cand.coverUrl || '' };
       }
       try {
-        const rows = await fetchQishuiCatalog(true);
+        const rows = await fetchPlatformCatalog(cand.source, true);
         const hit = rows.find((x) => String(x.sourceId) === String(cand.sourceId));
-        if (hit && hit.audioUrl && (!hit.meta.qsExpireAt || hit.meta.qsExpireAt * 1000 > Date.now() + 15000)) {
+        if (hit && hit.audioUrl && (!hit.meta.feedExpireAt || hit.meta.feedExpireAt * 1000 > Date.now() + 15000)) {
           cand.audioUrl = hit.audioUrl;
           cand.qualityTag = hit.qualityTag || cand.qualityTag || '高音质';
           cand.meta = Object.assign({}, cand.meta || {}, hit.meta || {});
@@ -1693,6 +1752,7 @@
     probeAudioUrl, parseQishuiRouterData, qishuiPlaylistShareDetail, qishuiPlaylistShareFromHtml, qishuiShareTrackToCand,
     // V1.0.3 新增
     searchQishuiVideo, qishuiVideoPlayUrl, qishuiPlaylistDetail, fetchQishuiHotChart, fetchQishuiFeed, fetchQishuiCatalog,
+    fetchPlatformFeed, fetchPlatformCatalog, normalizeFeedSource, fetchNeteaseOfficialFeed, fetchQQHotChart,
     fetchNeteaseHotChart, fetchQQHotChart, fetchHotChart,
     fetchCommentsForTrack, fetchCommentsForCandidate, fetchNeteaseComments, fetchNeteaseLyric, fetchNeteaseSongDetail,
     // V1.0.7 新增：坏音源文案识别 / 评论图片抽取

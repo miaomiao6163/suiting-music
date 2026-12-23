@@ -1,4 +1,4 @@
-name: Refresh Qishui catalog
+name: Refresh official platform feeds
 
 on:
   schedule:
@@ -20,17 +20,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Refresh docs/qishui_catalog.json
+      - name: Refresh official platform feeds
         run: python3 tools/refresh_qishui_catalog.py
 
       - name: Commit and push catalog
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/qishui_catalog.json
+          git add docs/qishui_catalog.json docs/netease_feed.json docs/qq_feed.json
           if git diff --cached --quiet; then
             echo "catalog unchanged"
           else
-            git commit -m "chore: refresh qishui catalog"
+            git commit -m "chore: refresh official platform feeds"
             git push
           fi
