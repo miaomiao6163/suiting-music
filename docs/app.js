@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.1.8';
-  const APP_VERSION_CODE = 10108;
+  const APP_VERSION = '1.1.9';
+  const APP_VERSION_CODE = 10109;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -371,7 +371,7 @@
       'btn-import', 'btn-create-pl', 'mine-likes', 'likes-count', 'playlist-grid', 'playlist-count', 'clear-history-btn',
       'recent-list', 'local-file-input', 'local-list', 'mine-quality-btn', 'mini-player', 'mini-progress-fill',
       'mini-open', 'mini-cover', 'mini-title', 'mini-artist', 'mini-play', 'mini-next', 'dock',
-      'player', 'player-bg', 'player-body', 'player-close', 'player-top-title', 'player-top-artist', 'player-like', 'player-stage',
+      'player', 'player-bg', 'player-body', 'player-close', 'player-top-title', 'player-top-artist', 'player-like',
       'player-cover-wrap', 'player-cover', 'player-source-badge', 'player-quality-badge', 'player-lyrics',
       'time-current', 'time-total', 'seek-bar', 'seek-fill', 'seek-thumb', 'player-mode', 'player-prev',
       'player-play', 'player-next', 'player-quality-btn',
@@ -384,7 +384,7 @@
       'settings-lyric-stage', 'settings-lyric-theme-sub', 'settings-float-lyric', 'settings-float-lyric-state', 'settings-float-lyric-sub',
       'modal-comments', 'comments-title', 'comments-list', 'modal-share', 'share-title', 'share-copy', 'share-wechat', 'share-qq',
       'player-comments', 'player-more',
-      'modal-more', 'more-title', 'more-addto', 'more-ringtone', 'more-mode', 'more-mode-val', 'more-speed', 'more-speed-val',
+      'modal-more', 'more-title', 'more-lyric-stage', 'more-addto', 'more-ringtone', 'more-mode', 'more-mode-val', 'more-speed', 'more-speed-val',
       'more-download', 'more-share', 'more-quality', 'more-quality-val',
       // V1.0.8
       'feed-comment-btn', 'feed-share-btn', 'more-mode-ico', 'more-mode-pill', 'more-mode-pill-ico', 'more-mode-pill-txt',
@@ -3603,6 +3603,18 @@
     return p;
   }
   let _bgAllReadyP = null;
+  let _bgPreloadTimer = 0;
+  // V1.1.9：除当前背景外的两张大图不在启动关键路径预加载，首屏显示后再空闲预热，避免抢占带宽拖慢启动
+  function scheduleBgPresetPreload() {
+    if (_bgPreloadTimer) return;
+    _bgPreloadTimer = setTimeout(() => {
+      const cur = bgCurrentValue();
+      ['red', 'miku', 'star'].forEach((k) => {
+        if (cur === 'preset:' + k || _bgPresetImgs[k]) return;
+        try { loadBgPresetImage(k); } catch (_) {}
+      });
+    }, 1800);
+  }
   function preloadAllBgPresets() {
     if (!_bgAllReadyP) {
       const list = ['red', 'miku', 'star'].map((k) => loadBgPresetImage(k));
@@ -3680,6 +3692,7 @@
     toast(key === 'system' ? '已切换为系统默认背景' : ('已切换背景：' + BG_PRESET_NAMES[key]));
   }
   function openSettingsModal() {
+    try { scheduleBgPresetPreload(); } catch (_) {}
     if (el.settings_bg_note) el.settings_bg_note.textContent = bgDisplayText(bgCurrentValue());
     updateBgPresetUI();
     if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 应用内高速多线路下载更新（进度条 + 后台 + 自动安装）';
@@ -3991,8 +4004,8 @@
       _updateDl.active = false; _updateDl.complete = true; _updateDl.ready = true; _updateDl.failed = false; _updateDl.pct = 100;
       if (_updateDl.total > 0) _updateDl.downloaded = _updateDl.total;
       stopUpdatePolling();
-      // 下载完成立即弹出系统安装器（App 在前台自动拉起；后台时点通知栏或回到 App 自动拉起）
-      if (justFinished && !_updateDl.installRequested) {
+      // 下载完成自动拉起安装器：legacy 由 ApkDownloadReceiver 完成后直接拉起，避免重复弹两次
+      if (justFinished && !_updateDl.installRequested && _updateDl.engine !== 'legacy') {
         _updateDl.installRequested = true;
         setTimeout(() => { try { requestNativeInstall(); } catch (_) {} }, 450);
       }
@@ -4024,7 +4037,7 @@
       const base = _updateDl.lastProgressAt || _updateDl.attemptAt || _updateDl.startedAt || now;
       const elapsed = now - base;
       const waitingFirstByte = (status === 0 || status === 1) && downloaded === 0;
-      if ((waitingFirstByte && elapsed > 8000) || (!waitingFirstByte && elapsed > 25000)) {
+      if ((waitingFirstByte && elapsed > 15000) || (!waitingFirstByte && elapsed > 45000)) {
         _updateDl._switching = true;
         try { advanceLegacyMirror(waitingFirstByte ? '连接超时' : '下载卡住'); } finally { _updateDl._switching = false; }
       }
@@ -5767,7 +5780,11 @@
         rematchLocalComments(e.target.value);
       }
     });
-    // ---- 更多面板（加歌单 / 设为铃声 / 播放模式 / 倍速 / 本地下载 / 分享 / 音质）
+    // ---- 更多面板（全屏歌词 / 加歌单 / 设为铃声 / 播放模式 / 倍速 / 本地下载 / 分享 / 音质）
+    if (el.more_lyric_stage) el.more_lyric_stage.addEventListener('click', () => {
+      closeModal('modal-more');
+      setTimeout(() => { try { window.SuiTingLyricStage && window.SuiTingLyricStage.open(); } catch (_) {} }, 130);
+    });
     if (el.more_addto) el.more_addto.addEventListener('click', () => { closeModal('modal-more'); if (state.currentTrackId) openAddToModal(state.currentTrackId); });
     if (el.more_ringtone) el.more_ringtone.addEventListener('click', nativeSetRingtone);
     if (el.more_mode) el.more_mode.addEventListener('click', cyclePlayMode);
@@ -5810,9 +5827,6 @@
     el.player_next.addEventListener('click', playNext);
     el.player_prev.addEventListener('click', playPrev);
     el.player_like.addEventListener('click', () => { if (state.currentTrackId) toggleFavorite(state.currentTrackId); });
-    if (el.player_stage) el.player_stage.addEventListener('click', () => {
-      try { window.SuiTingLyricStage && window.SuiTingLyricStage.open(); } catch (_) {}
-    });
     if (el.settings_lyric_stage) el.settings_lyric_stage.addEventListener('click', () => {
       closeModal('modal-settings');
       setTimeout(() => { try { window.SuiTingLyricStage && window.SuiTingLyricStage.open(); } catch (_) {} }, 150);
@@ -6175,8 +6189,7 @@
     cacheEls();
     loadState();
     try { persistNow(); } catch (_) {}   // V1.1.7：启动即落盘核心备份（喜欢/歌单/设置），覆盖安装也不丢
-    applyLikesBg();   // V1.0.7：自定义背景图立即覆盖整个 App
-    try { preloadAllBgPresets(); } catch (_) {}   // V1.1.4：三张高清背景启动即并行预解码
+    applyLikesBg();   // V1.0.7：自定义背景图立即覆盖整个 App（默认背景已由 index.html 同 URL 预加载）
     syncMoreSheet();  // V1.0.8：启动即把已保存的播放模式/倍速/音质同步到「更多」面板
 
     // 恢复 UI 选择态
@@ -6296,11 +6309,17 @@
           setTimeout(() => { try { if (splash.parentNode) splash.parentNode.removeChild(splash); } catch (_) {} }, 190);
         }));
       };
-      const minDelay = new Promise((r) => setTimeout(r, 120));
-      const maxWait = new Promise((r) => setTimeout(r, 4200));
+      const minDelay = new Promise((r) => setTimeout(r, 60));
+      // V1.1.9：首屏最多等当前背景 900ms（命中缓存通常 <100ms），不再让慢网把开屏拖到 4 秒以上；其余背景随后空闲预热
+      const maxWait = new Promise((r) => setTimeout(r, 900));
       const curSel = bgCurrentValue().match(/^preset:(red|miku|star)$/);
       const readyFirst = curSel ? loadBgPresetImage(curSel[1]) : Promise.resolve();
-      Promise.race([Promise.all([minDelay, readyFirst]).then(() => true), maxWait]).then(dismissSplash);
+      Promise.race([Promise.all([minDelay, readyFirst]).then(() => true), maxWait]).then(() => {
+        dismissSplash();
+        setTimeout(() => { try { scheduleBgPresetPreload(); } catch (_) {} }, 700);
+      });
+    } else {
+      setTimeout(() => { try { scheduleBgPresetPreload(); } catch (_) {} }, 1400);
     }
 
     // 定时持久化播放进度

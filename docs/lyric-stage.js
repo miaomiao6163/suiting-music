@@ -1,17 +1,16 @@
 /* ==========================================================================
-   随听音乐 V1.1.8 · Folia 风格全屏歌词舞台 + 悬浮动态歌词
+   随听音乐 V1.1.9 · Folia 风格全屏歌词舞台
    - 流光 / 浮名 / 心象 / 云阶 四款主题
+   - 逐字闪入：单字依次淡入上浮、白色高亮 + 粉紫光晕，随后过渡为各自不同的柔和字色
    - 手机 / iPhone 网页 / 电脑浏览器统一响应式
-   - 电脑 Chrome/Edge 支持 Document PiP 桌面置顶歌词
-   - 安卓 App 通过原生悬浮窗显示在其他应用上层（可上下拖动、可关闭）
-   - 性能：仅在舞台打开或悬浮歌词开启时运行 ticker；逐字高亮只更新发生变化的字
+   - 网页版不提供悬浮歌词；安卓 App 通过原生悬浮窗显示在其他应用上层（可上下拖动、可关闭、可调字号/透明度）
+   - 性能：仅在舞台打开或安卓原生悬浮开启时运行 ticker；逐字高亮只更新发生变化的字
    ========================================================================== */
 (function () {
   'use strict';
 
   var THEME_KEY = 'suiting_lyric_theme_v1';
   var FLOAT_KEY = 'suiting_float_lyric_v1';
-  var MINI_Y_KEY = 'suiting_float_mini_y_v1';
   var THEMES = [
     { id: 'lumi', name: '流光', desc: '单行居中 · 逐字点亮' },
     { id: 'fume', name: '浮名', desc: '大字浮层 · 金色高亮' },
@@ -46,14 +45,9 @@
   var lastUI = { title: '', artist: '', cur: '', dur: '', trans: '', next: '', playing: null, floatLabel: '', theme: '', seekPct: '' };
 
   var floatState = {
-    mode: 'off', // off | native | pip | mini
+    mode: 'off', // off | native（仅安卓 App 原生悬浮）
     pendingPerm: false
   };
-  var pipWin = null;
-  var pipEls = null;
-  var miniEl = null;
-  var miniEls = null;
-  var miniDrag = null;
   var nativeLastPush = 0;
   var nativeLastKey = '';
   var queue = [];
@@ -217,7 +211,7 @@
       '<header class="ls-top">' +
         '<button type="button" class="ls-round-btn" id="ls-back" aria-label="退出全屏歌词">' + icon('back') + '</button>' +
         '<div class="ls-track-meta"><b id="ls-title">随听音乐</b><span id="ls-artist"></span></div>' +
-        '<button type="button" class="ls-float-btn" id="ls-float-btn" aria-label="悬浮歌词">' + icon('float') + '<span id="ls-float-txt">悬浮歌词</span></button>' +
+        (hasAndroidBridge() ? '<button type="button" class="ls-float-btn" id="ls-float-btn" aria-label="悬浮歌词">' + icon('float') + '<span id="ls-float-txt">悬浮歌词</span></button>' : '<span class="ls-top-spacer" aria-hidden="true"></span>') +
       '</header>' +
       '<div class="ls-themes" id="ls-themes" role="tablist" aria-label="歌词动画样式"></div>' +
       '<main class="ls-stage" id="ls-stage" data-theme="lumi"></main>' +
@@ -277,7 +271,7 @@
       try { opts.toggleLike && opts.toggleLike(); } catch (_) {}
       setTimeout(function () { try { syncStage(false); } catch (_) {} }, 40);
     });
-    els.floatBtn.addEventListener('click', toggleFloating);
+    if (els.floatBtn) els.floatBtn.addEventListener('click', toggleFloating);
     bindSeek(els.seek);
     buildShapes();
     syncThemeButtons();
@@ -396,9 +390,29 @@
   // ======================================================================
   // 舞台主题渲染（纯色状态 + 一次性入场动画，避免逐帧重绘闪烁）
   // ======================================================================
-  function unitHtml(u) {
+  // 每个字一组确定性柔和色：相邻字色相明显错开，形成 Folia 式「一字一色」效果
+  function unitStyle(u, i) {
+    var code = 0;
+    var txt = String((u && u.text) || '');
+    for (var k = 0; k < txt.length; k++) code = (code * 31 + txt.charCodeAt(k)) >>> 0;
+    var hue = (code * 7 + (i + 1) * 53 + 18) % 360;
+    var delay = Math.min(760, Math.round(i * 44 + (i > 7 ? (i - 7) * 7 : 0)));
+    return '--u-c:hsl(' + hue + ' 92% 84%);--u-glow:hsla(' + hue + ',95%,72%,.62);--u-dim:hsla(' + hue + ',78%,82%,.27);--u-delay:' + delay + 'ms';
+  }
+
+  function unitHtml(u, i) {
     if (u.space) return '<span class="ls-space"></span>';
-    return '<span class="ls-u">' + escHtml(u.text) + '</span>';
+    return '<span class="ls-u ls-enter" style="' + unitStyle(u, i) + '">' + escHtml(u.text) + '</span>';
+  }
+
+  function scheduleEnterCleanup() {
+    if (view.enterTimer) { clearTimeout(view.enterTimer); view.enterTimer = 0; }
+    view.enterTimer = setTimeout(function () {
+      view.enterTimer = 0;
+      for (var i = 0; i < view.unitEls.length; i++) {
+        if (view.unitEls[i] && view.unitEls[i].classList) view.unitEls[i].classList.remove('ls-enter');
+      }
+    }, 1700);
   }
 
   function makeUnitEls(container, allUnits) {
@@ -413,9 +427,11 @@
     for (var i = 0; i < view.unitEls.length; i++) {
       view.unitState.push({ cls: '' });
     }
+    scheduleEnterCleanup();
   }
 
   function renderEmpty(text, spinner) {
+    if (view.enterTimer) { clearTimeout(view.enterTimer); view.enterTimer = 0; }
     view.units = [];
     view.unitEls = [];
     view.unitState = [];
@@ -527,7 +543,7 @@
         html += '<span class="ls-cad-item" style="left:' + px.toFixed(1) + '%;top:' + py.toFixed(1) + '%;font-size:' + fsz.toFixed(1) + 'px;--rot:' + rot + 'deg">' +
           '<span class="ls-cad-inner" style="animation-delay:' + delay + 'ms">' +
             '<span class="ls-cad-ring" aria-hidden="true"></span>' +
-            '<span class="ls-u">' + escHtml(u.text) + '</span>' +
+            '<span class="ls-u ls-enter" style="' + unitStyle(u, ci) + '">' + escHtml(u.text) + '</span>' +
           '</span></span>';
       }
       html += '</div>';
@@ -755,7 +771,7 @@
   }
 
   // ======================================================================
-  // 悬浮歌词：Android 原生 / 桌面 Document PiP / 页内迷你条
+  // 悬浮歌词：仅 Android 原生（网页版已移除悬浮）
   // ======================================================================
   function isFloatingOn() { return floatState.mode !== 'off'; }
 
@@ -829,31 +845,19 @@
   }
 
   function stopFloating(silent) {
-    var was = floatState.mode;
-    if (was === 'native') stopNativeFloating();
-    if (was === 'pip') closePiP();
-    if (was === 'mini') closeMiniBar();
+    if (floatState.mode === 'native') stopNativeFloating();
     floatState.mode = 'off';
     floatState.pendingPerm = false;
     safeSet(FLOAT_KEY, '0');
     updateFloatUI();
     ensureFloatTicker();
-    if (!silent) toast(was === 'native' ? '已关闭悬浮歌词' : '已关闭悬浮歌词');
+    if (!silent) toast('已关闭悬浮歌词');
   }
 
   function toggleFloating() {
+    if (!hasAndroidBridge()) return; // 网页版不提供悬浮歌词，仅安卓 App 原生支持
     if (isFloatingOn()) { stopFloating(); return; }
-    if (hasAndroidBridge()) {
-      startNativeFloating();
-      return;
-    }
-    // 电脑 Chrome / Edge：优先系统级桌面置顶小窗
-    if (canPiP()) {
-      openPiP();
-      return;
-    }
-    // iPhone / 其他浏览器：页内可拖动迷你歌词条
-    openMiniBar();
+    startNativeFloating();
   }
 
   function showPermModal() {
@@ -906,158 +910,24 @@
     if (stageOpen) syncStage(true);
   }
 
-  // ---- 电脑 Document Picture-in-Picture ----
-  function canPiP() {
-    return !!(window.documentPictureInPicture && typeof window.documentPictureInPicture.requestWindow === 'function');
-  }
-  async function openPiP() {
-    try {
-      var w = await window.documentPictureInPicture.requestWindow({ width: 460, height: 132 });
-      pipWin = w;
-      var doc = w.document;
-      doc.head.innerHTML = '<title>随听音乐 · 悬浮歌词</title><style>' +
-        'html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;}' +
-        'body{display:flex;align-items:center;justify-content:center;}' +
-        '.pip{width:100%;height:100%;box-sizing:border-box;padding:14px 18px;border-radius:18px;background:linear-gradient(160deg,#0c1226,#070a15);color:#e9eefc;display:flex;flex-direction:column;justify-content:center;gap:5px;border:1px solid rgba(255,255,255,.09);box-shadow:inset 0 0 40px rgba(70,120,180,.12);}' +
-        '.pip-line{font-family:"Songti SC","Noto Serif CJK SC","SimSun",serif;font-size:22px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(90deg,#ffd166 0%,#ffd166 var(--p,0%),#e6ecf9 var(--p,0%),#e6ecf9 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;}' +
-        '.pip-trans{font-size:12px;color:#7fb7df;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:15px;}' +
-        '.pip-meta{font-size:11px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
-        '</style>';
-      doc.body.innerHTML = '<div class="pip"><div class="pip-line"></div><div class="pip-trans"></div><div class="pip-meta"></div></div>';
-      pipEls = { line: doc.querySelector('.pip-line'), trans: doc.querySelector('.pip-trans'), meta: doc.querySelector('.pip-meta') };
-      w.addEventListener('pagehide', function () {
-        if (pipWin === w) {
-          pipWin = null; pipEls = null;
-          if (floatState.mode === 'pip') { floatState.mode = 'off'; safeSet(FLOAT_KEY, '0'); updateFloatUI(); ensureFloatTicker(); }
-        }
-      });
-      floatState.mode = 'pip';
-      safeSet(FLOAT_KEY, '1');
-      updateFloatUI();
-      syncFloatingTick(Date.now(), true);
-      ensureFloatTicker();
-      toast('桌面悬浮歌词已开启 · 可拖动置顶窗口');
-    } catch (_) {
-      toast('当前浏览器不支持桌面置顶小窗，已切换为页内悬浮歌词');
-      openMiniBar();
-    }
-  }
-  function closePiP() {
-    var w = pipWin;
-    pipWin = null; pipEls = null;
-    if (w) { try { w.close(); } catch (_) {} }
-  }
-
-  // ---- 页内迷你悬浮条（iPhone 网页 / 其他浏览器） ----
-  function buildMiniBar() {
-    if (miniEl) return;
-    miniEl = document.createElement('div');
-    miniEl.id = 'ls-mini-bar';
-    miniEl.className = 'ls-mini-bar';
-    miniEl.innerHTML = '<div class="ls-mini-grip" aria-hidden="true"></div><div class="ls-mini-main"><div class="ls-mini-line"></div><div class="ls-mini-trans"></div></div><button type="button" class="ls-mini-close" aria-label="关闭悬浮歌词">×</button>';
-    document.body.appendChild(miniEl);
-    miniEls = { line: miniEl.querySelector('.ls-mini-line'), trans: miniEl.querySelector('.ls-mini-trans') };
-    var savedY = 0;
-    try { savedY = Number(localStorage.getItem(MINI_Y_KEY) || 0) || 0; } catch (_) {}
-    if (savedY > 0) applyMiniY(savedY);
-    miniEl.querySelector('.ls-mini-close').addEventListener('click', function (e) { e.stopPropagation(); stopFloating(); });
-    miniEl.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.ls-mini-close')) return;
-      var rect = miniEl.getBoundingClientRect();
-      miniDrag = { startY: e.clientY, top: rect.top, pointerId: e.pointerId };
-      try { miniEl.setPointerCapture(e.pointerId); } catch (_) {}
-      miniEl.classList.add('dragging');
-      e.preventDefault();
-    });
-    miniEl.addEventListener('pointermove', function (e) {
-      if (!miniDrag) return;
-      applyMiniY(miniDrag.top + (e.clientY - miniDrag.startY));
-    });
-    var endDrag = function () {
-      if (!miniDrag) return;
-      miniDrag = null;
-      miniEl.classList.remove('dragging');
-      var rect = miniEl.getBoundingClientRect();
-      safeSet(MINI_Y_KEY, String(Math.round(rect.top)));
-    };
-    miniEl.addEventListener('pointerup', endDrag);
-    miniEl.addEventListener('pointercancel', endDrag);
-  }
-  function applyMiniY(top) {
-    if (!miniEl) return;
-    var maxY = Math.max(8, window.innerHeight - (miniEl.offsetHeight || 62) - 8);
-    var y = clamp(Number(top) || 0, 6, maxY);
-    miniEl.style.top = y + 'px';
-  }
-  function openMiniBar() {
-    buildMiniBar();
-    miniEl.classList.remove('hidden');
-    floatState.mode = 'mini';
-    safeSet(FLOAT_KEY, '1');
-    updateFloatUI();
-    syncFloatingTick(Date.now(), true);
-    ensureFloatTicker();
-    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    toast(isIOS ? '已开启页内悬浮歌词 · 可上下拖动；iPhone 浏览器无法覆盖其他 App' : '已开启页内悬浮歌词 · 可上下拖动');
-  }
-  function closeMiniBar() {
-    if (miniEl) { try { miniEl.parentNode && miniEl.parentNode.removeChild(miniEl); } catch (_) {} }
-    miniEl = null; miniEls = null; miniDrag = null;
-  }
-
   // ---- 悬浮展示刷新 ----
   function syncFloatingTick(now, force) {
-    var mode = floatState.mode;
-    if (mode === 'off') return;
+    if (floatState.mode !== 'native') return;
+    if (!hasAndroidBridge()) { floatState.mode = 'off'; updateFloatUI(); return; }
     var wallNow = Date.now();
-    if (mode === 'native') {
-      if (!hasAndroidBridge()) { floatState.mode = 'off'; updateFloatUI(); return; }
-      if (!force && wallNow - nativeLastPush < 800) return;
-    } else {
-      if (!force && wallNow - (syncFloatingTick._last || 0) < 85) return;
-      syncFloatingTick._last = wallNow;
-    }
+    if (!force && wallNow - nativeLastPush < 800) return;
     var track = getTrack();
     if (!track) return;
     var lines = getLines(track);
-    var t = getTime();
-    var dur = getDuration();
-    var idx = findLineIndex(lines, t);
-    var line = idx >= 0 ? (lines[idx] || {}) : {};
-    var text = String(line.text || (track.title || '随听音乐'));
-    var tr = String(line.tr || '');
-    var prog = lines.length ? lineProgress(lines, idx, t, dur) : 0;
-
-    if (mode === 'native') {
-      if (!hasAndroidBridge()) { floatState.mode = 'off'; updateFloatUI(); return; }
-      var key = nativeTrackKey(track, lines);
-      var include = (key !== nativeLastKey);
-      var res = pushNative(include, include || !!force);
-      if (res === 'off' || res === 'need_permission' || res === 'err') {
-        // 原生服务被关闭或权限被撤销
-        floatState.mode = 'off';
-        safeSet(FLOAT_KEY, '0');
-        updateFloatUI();
-        ensureFloatTicker();
-      }
-    } else if (mode === 'pip') {
-      if (!pipWin || pipWin.closed) {
-        pipWin = null; pipEls = null; floatState.mode = 'off'; safeSet(FLOAT_KEY, '0'); updateFloatUI(); ensureFloatTicker();
-        return;
-      }
-      if (pipEls) {
-        if (pipEls.line.textContent !== text) pipEls.line.textContent = text;
-        pipEls.line.style.setProperty('--p', (prog * 100).toFixed(1) + '%');
-        if (pipEls.trans.textContent !== tr) pipEls.trans.textContent = tr;
-        var meta = (track.title || '') + (track.artist ? ' · ' + track.artist : '');
-        if (pipEls.meta.textContent !== meta) pipEls.meta.textContent = meta;
-      }
-    } else if (mode === 'mini') {
-      if (!miniEl || !miniEls) return;
-      if (miniEls.line.textContent !== text) miniEls.line.textContent = text;
-      miniEls.line.style.setProperty('--p', (prog * 100).toFixed(1) + '%');
-      if (miniEls.trans.textContent !== tr) miniEls.trans.textContent = tr;
-      miniEls.trans.style.display = tr ? '' : 'none';
+    var key = nativeTrackKey(track, lines);
+    var include = (key !== nativeLastKey);
+    var res = pushNative(include, include || !!force);
+    if (res === 'off' || res === 'need_permission' || res === 'err') {
+      // 原生服务被关闭或权限被撤销
+      floatState.mode = 'off';
+      safeSet(FLOAT_KEY, '0');
+      updateFloatUI();
+      ensureFloatTicker();
     }
   }
 
@@ -1071,19 +941,13 @@
   }
 
   function updateFloatUI() {
-    var on = isFloatingOn();
+    var native = hasAndroidBridge();
+    var on = native && isFloatingOn();
     var sub = $('settings-float-lyric-sub');
     var stateEl = $('settings-float-lyric-state');
-    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var hint = '切到后台后在屏幕顶部显示动态歌词（安卓 App，可上下拖动）';
-    if (!hasAndroidBridge()) {
-      if (canPiP()) hint = '电脑 Chrome / Edge 可置顶显示，可拖动小窗';
-      else if (isIOS) hint = '页内迷你悬浮歌词（iPhone 浏览器不支持覆盖其他 App）';
-      else hint = '页内迷你悬浮歌词，可在页面上方上下拖动';
-    }
     if (sub) {
-      if (on) sub.textContent = floatState.mode === 'native' ? '已开启 · 切到后台屏幕顶部显示，可上下拖动' : (floatState.mode === 'pip' ? '已开启 · 桌面置顶小窗，可拖动位置' : '已开启 · 页内顶部悬浮条，可上下拖动');
-      else sub.textContent = hint;
+      if (on) sub.textContent = '已开启 · 切到后台屏幕顶部显示；点悬浮条 Aa 可调字号与透明度';
+      else sub.textContent = '切到后台后在屏幕顶部显示动态歌词；可上下拖动，点 Aa 调字号/透明度';
     }
     if (stateEl) {
       stateEl.textContent = on ? '已开启' : '关闭';
@@ -1095,8 +959,6 @@
       els.floatBtn.classList.toggle('on', on);
       if (els.floatTxt) els.floatTxt.textContent = on ? '关闭悬浮' : '悬浮歌词';
     }
-    var label = themeName(theme);
-    if (lastUI.floatLabel !== label) lastUI.floatLabel = label;
   }
 
   function refreshSettingsUI() {
@@ -1123,26 +985,21 @@
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
-        if (miniEl) applyMiniY(parseInt(miniEl.style.top || '0', 10));
         if (stageOpen) { view.theme = ''; view.lineIdx = -2; syncStage(true); }
       }, 140);
     });
   }
 
   function restoreFloating() {
+    if (!hasAndroidBridge()) { try { localStorage.removeItem(FLOAT_KEY); } catch (_) {} return; }
     var desired = safeGet(FLOAT_KEY) === '1';
     if (!desired) return;
-    if (hasAndroidBridge()) {
-      if (callNative('hasPermission', '') !== '1') { safeSet(FLOAT_KEY, '0'); updateFloatUI(); return; }
-      // 用户上次在悬浮窗上点了 ×：不再自动恢复
-      if (callNative('status', '') === 'closed') { safeSet(FLOAT_KEY, '0'); updateFloatUI(); return; }
-      // 只有已经恢复曲目时才启动；否则等用户点播放/切歌时再启动
-      if (getTrack()) startNativeFloating();
-      else { safeSet(FLOAT_KEY, '0'); updateFloatUI(); }
-      return;
-    }
-    if (canPiP()) return; // 需要用户手势，不能自动打开 PiP
-    openMiniBar();
+    if (callNative('hasPermission', '') !== '1') { safeSet(FLOAT_KEY, '0'); updateFloatUI(); return; }
+    // 用户上次在悬浮窗上点了 ×：不再自动恢复
+    if (callNative('status', '') === 'closed') { safeSet(FLOAT_KEY, '0'); updateFloatUI(); return; }
+    // 只有已经恢复曲目时才启动；否则等用户点播放/切歌时再启动
+    if (getTrack()) startNativeFloating();
+    else { safeSet(FLOAT_KEY, '0'); updateFloatUI(); }
   }
 
   function init(callbacks) {
@@ -1152,7 +1009,7 @@
     syncThemeButtons();
     bindGlobalEvents();
     updateFloatUI();
-    setTimeout(restoreFloating, 900);
+    if (hasAndroidBridge()) setTimeout(restoreFloating, 900);
   }
 
   window.SuiTingLyricStage = {

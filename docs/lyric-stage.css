@@ -1,8 +1,8 @@
 /* ==========================================================================
-   随听音乐 V1.1.8 · Folia 风格全屏歌词舞台 / 悬浮歌词 / 设置入口
-   - 浮名 / 流光 / 心象 / 云阶 四主题：几何背景 + 奶白已唱字 + 金色当前字
-   - 纯色状态切换（不再逐帧重绘渐变），消除闪烁；入场动画只播放一次
-   - 播放页：爱心移到底部拇指区；「全屏歌词」改为醒目金色胶囊按钮
+   随听音乐 V1.1.9 · Folia 风格全屏歌词舞台
+   - 浮名 / 流光 / 心象 / 云阶 四主题
+   - 逐字闪入：单字依次淡入上浮 → 白色高亮 + 粉紫光晕 → 过渡到各自不同的柔和字色
+   - 入场动画只在换行时播放一次；播放中仅切换单字状态，不逐帧重绘，保持流畅不闪烁
    ========================================================================== */
 :root {
   --ls-serif: "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif;
@@ -13,7 +13,7 @@
   --ls-navy: #071226;
 }
 
-/* —— 播放页顶部：三栏居中；右侧「全屏歌词」金色胶囊 + 评论 —— */
+/* —— 播放页顶部：三栏居中；仅保留评论按钮，避免遮挡歌名 / 作者 —— */
 .player-top {
   display: grid !important;
   grid-template-columns: 1fr auto 1fr;
@@ -200,6 +200,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ls-float-btn svg { flex: 0 0 auto; }
+.ls-top-spacer { flex: 0 0 auto; width: 40px; height: 40px; }
 .ls-float-btn.on {
   border-color: transparent;
   background: linear-gradient(135deg, #ffe4ab 0%, #ffd166 100%);
@@ -247,15 +248,37 @@
 }
 .ls-u {
   display: inline-block;
-  color: rgba(200, 214, 240, .30);
+  position: relative;
+  color: var(--u-dim, rgba(200, 214, 240, .27));
   white-space: pre;
-  text-shadow: 0 2px 18px rgba(2, 6, 18, .42);
-  transition: color .15s linear, text-shadow .22s ease;
+  text-shadow: 0 2px 16px rgba(2, 6, 18, .46);
+  transform-origin: 50% 78%;
+  transition: color .26s ease, text-shadow .26s ease, transform .22s ease;
 }
-.ls-u.done { color: var(--ls-ink); }
+/* 换行入场：单字依次淡入上浮，闪一下白光后落到自己的柔和字色 */
+.ls-u.ls-enter {
+  animation: ls-glyph-in .66s cubic-bezier(.22, .9, .28, 1) var(--u-delay, 0ms) backwards;
+}
+/* 唱到当前字：白色高亮 + 粉紫光晕弹一下，再变成该字专属颜色 */
 .ls-u.active {
-  color: var(--ls-gold);
-  text-shadow: 0 0 16px rgba(255, 209, 102, .62), 0 0 44px rgba(255, 176, 72, .28);
+  color: var(--u-c, #fff);
+  animation: ls-glyph-hot .62s cubic-bezier(.2, .85, .3, 1) both;
+  will-change: transform, text-shadow, color;
+}
+.ls-u.done {
+  color: var(--u-c, var(--ls-ink));
+  text-shadow: 0 0 12px var(--u-glow, rgba(255, 255, 255, .22)), 0 2px 18px rgba(0, 0, 0, .30);
+}
+@keyframes ls-glyph-in {
+  0% { opacity: 0; transform: translateY(.40em) scale(.70); color: #fff; text-shadow: 0 0 0 rgba(255, 255, 255, 0); }
+  36% { opacity: 1; color: #fff; text-shadow: 0 0 14px rgba(255, 255, 255, .95), 0 0 34px var(--u-glow, rgba(255, 170, 220, .55)); }
+  56% { opacity: 1; transform: translateY(-.07em) scale(1.14); color: #fff; text-shadow: 0 0 18px rgba(255, 255, 255, .9), 0 0 40px rgba(255, 162, 222, .55); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes ls-glyph-hot {
+  0% { color: #fff; transform: scale(1.22) translateY(-.07em); text-shadow: 0 0 22px rgba(255, 255, 255, 1), 0 0 52px rgba(255, 166, 224, .62), 0 0 82px var(--u-glow, rgba(190, 150, 255, .5)); }
+  32% { color: #fff; transform: scale(1.15) translateY(-.04em); text-shadow: 0 0 20px rgba(255, 255, 255, .95), 0 0 46px rgba(255, 166, 224, .48); }
+  100% { color: var(--u-c, #fff); transform: scale(1.04); text-shadow: 0 0 16px var(--u-glow, rgba(255, 255, 255, .38)), 0 0 36px rgba(205, 160, 255, .22); }
 }
 .ls-space { display: inline-block; width: .34em; height: 1px; }
 
@@ -487,39 +510,6 @@
 .ls-perm-go { background: linear-gradient(135deg, #ffe2a6, #ffd166); color: #17150f; box-shadow: 0 8px 22px rgba(255, 209, 102, .2); }
 .ls-perm-btns button:active { transform: scale(.97); }
 
-/* —— 页内迷你悬浮歌词（iPhone 网页 / 回退方案） —— */
-.ls-mini-bar {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px);
-  transform: translateX(-50%);
-  z-index: 450; width: min(92vw, 430px); box-sizing: border-box;
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 10px 9px 13px; border-radius: 18px;
-  background: rgba(10, 14, 28, .94); border: 1px solid rgba(255, 209, 102, .26);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, .5), inset 0 0 24px rgba(80, 130, 190, .1);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  color: #eef2fb; touch-action: none; user-select: none; -webkit-user-select: none;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-}
-.ls-mini-bar.hidden { display: none; }
-.ls-mini-bar.dragging { cursor: grabbing; box-shadow: 0 16px 44px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 209, 102, .18); }
-.ls-mini-grip { flex: 0 0 auto; width: 4px; height: 26px; border-radius: 2px; background: rgba(255, 255, 255, .22); cursor: grab; }
-.ls-mini-main { flex: 1; min-width: 0; overflow: hidden; }
-.ls-mini-line {
-  font-family: var(--ls-serif); font-size: 16px; font-weight: 700; line-height: 1.32;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background: linear-gradient(90deg, #ffd166 0%, #ffd166 var(--p, 0%), #e9eefc var(--p, 0%), #e9eefc 100%);
-  -webkit-background-clip: text; background-clip: text;
-  color: transparent; -webkit-text-fill-color: transparent;
-}
-.ls-mini-trans { margin-top: 2px; font-size: 11px; color: #84bfe6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ls-mini-close {
-  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 0;
-  background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .75);
-  font-size: 18px; line-height: 1; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
-.ls-mini-close:active { background: rgba(255, 255, 255, .16); }
-
 /* —— 短屏 / 小屏适配 —— */
 @media (max-height: 680px) {
   .ls-themes { padding-top: 7px; }
@@ -553,6 +543,7 @@
   .ls-round-btn:hover, .ls-ctl:hover, .ls-float-btn:hover { background: rgba(255, 255, 255, .1); }
   .ls-ctl:hover { color: #fff; }
   .ls-float-btn:hover { background: linear-gradient(135deg, rgba(255, 216, 136, .32) 0%, rgba(255, 194, 86, .18) 100%); }
+  .ls-u.active { animation-duration: .56s; }
   .ls-play:hover { filter: brightness(1.05); }
   .p-stage-pill:hover { filter: brightness(1.04); }
   .p-like-btn:hover { background: rgba(255, 77, 125, .2); }
@@ -560,11 +551,10 @@
   .ls-dock { padding: 10px 14px; gap: 12px; }
   .ls-play { width: 46px; height: 46px; }
   .ls-ctl { width: 36px; height: 36px; }
-  .ls-mini-bar { top: 16px; }
 }
 @media (min-width: 1400px) {
   .ls-bottom { max-width: 720px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ls-glow, .ls-sh, .ls-lumi-line, .ls-fume-line, .ls-fume-ghost, .ls-cad-inner, .ls-pat-inner { animation: none; }
+  .ls-glow, .ls-sh, .ls-lumi-line, .ls-fume-line, .ls-fume-ghost, .ls-cad-inner, .ls-pat-inner, .ls-u.ls-enter, .ls-u.active { animation: none; }
 }

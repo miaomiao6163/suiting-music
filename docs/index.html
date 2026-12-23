@@ -17,17 +17,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <!-- V1.1.8：三张高清背景 + 开屏 logo + 核心脚本首屏并行预加载；等三张背景全部解码完成后再收起开屏，切换零等待、不出现渐进模糊/黑块 -->
+  <!-- V1.1.9：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
   <link rel="preload" as="image" href="icons/icon-192.png" fetchpriority="high" />
-  <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=138" fetchpriority="high" />
-  <link rel="preload" as="image" type="image/webp" href="bg/miku.webp?v=138" fetchpriority="low" />
-  <link rel="preload" as="image" type="image/webp" href="bg/star.webp?v=138" fetchpriority="low" />
-  <link rel="preload" as="script" href="platform.js?v=138" />
-  <link rel="preload" as="script" href="sources.js?v=138" />
-  <link rel="preload" as="script" href="localmedia.js?v=138" />
-  <link rel="preload" as="script" href="app.js?v=138" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=138" />
-  <link rel="stylesheet" href="lyric-stage.css?v=138" />
+  <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=137" fetchpriority="high" />
+  <link rel="stylesheet" href="style.css?v=139" />
+  <link rel="stylesheet" href="lyric-stage.css?v=139" />
   <style>
     html,body{margin:0;background:#000;}
     .splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none;}
@@ -177,7 +171,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.1.8</div>
+        <div class="mine-foot">随听音乐 · V1.1.9</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -241,10 +235,6 @@
         <span id="player-top-artist"></span>
       </div>
       <div class="player-top-actions">
-        <button type="button" id="player-stage" class="p-stage-pill" aria-label="全屏歌词" title="全屏歌词">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.6C4 4.7 4.7 4 5.6 4H8M16 4h2.4c.9 0 1.6.7 1.6 1.6V8M20 16v2.4c0 .9-.7 1.6-1.6 1.6H16M8 20H5.6C4.7 20 4 19.3 4 18.4V16M7 10h10M7 14h6"/></svg>
-          <span>全屏歌词</span>
-        </button>
         <button type="button" id="player-comments" class="p-icon-btn" aria-label="评论">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.7-4.7A8.3 8.3 0 0 1 3.6 11.5a8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 8.4 8.4Z"/></svg>
         </button>
@@ -401,6 +391,10 @@
     <div class="more-sheet">
       <div class="more-grip"></div>
       <div class="more-orbs" id="more-orbs">
+        <button type="button" class="more-orb orb-feature" id="more-lyric-stage">
+          <span class="orb-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.6C4 4.7 4.7 4 5.6 4H8M16 4h2.4c.9 0 1.6.7 1.6 1.6V8M20 16v2.4c0 .9-.7 1.6-1.6 1.6H16M8 20H5.6C4.7 20 4 19.3 4 18.4V16M7.5 9.5h9M7.5 13h6.5M17.2 12.2l.58 1.42 1.42.58-1.42.58-.58 1.42-.58-1.42-1.42-.58 1.42-.58Z"/></svg></span>
+          <span class="orb-label">全屏歌词</span>
+        </button>
         <button type="button" class="more-orb" id="more-addto">
           <span class="orb-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l7-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="13.5" cy="16" r="2.5"/><path d="M19 5v6M16 8h6"/></svg></span>
           <span class="orb-label">加歌单</span>
@@ -489,15 +483,15 @@
           <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
           <div class="bg-preset-grid">
             <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=138" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=139" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
               <span class="bg-preset-name">绯红 · 默认</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=138" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=139" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
               <span class="bg-preset-name">初音未来</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=138" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=139" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
               <span class="bg-preset-name">星空</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
@@ -507,16 +501,12 @@
           </div>
         </div>
         <div class="lyric-setting-wrap">
-          <div class="lyric-setting-hd"><span>歌词显示</span><span>全屏歌词动画 · 悬浮歌词</span></div>
+          <div class="lyric-setting-hd"><span>歌词显示</span><span>全屏歌词动画 · 四款主题</span></div>
           <div class="lyric-setting-grid">
             <button type="button" class="lyric-setting-btn" id="settings-lyric-stage">
               <span class="ls-set-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.6C4 4.7 4.7 4 5.6 4H8M16 4h2.4c.9 0 1.6.7 1.6 1.6V8M20 16v2.4c0 .9-.7 1.6-1.6 1.6H16M8 20H5.6C4.7 20 4 19.3 4 18.4V16M7 10h10M7 14h6"/></svg></span>
               <span class="ls-set-txt"><b>全屏歌词舞台</b><small id="settings-lyric-theme-sub">当前：流光 · 进入全屏歌词（手机 / 电脑）</small></span>
               <span class="opt-arrow">›</span>
-            </button>
-            <button type="button" class="lyric-setting-btn" id="settings-float-lyric">
-              <span class="ls-set-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="10" rx="2.6"/><path d="M7 11.5h6M7 14h4"/></svg></span>
-              <span class="ls-set-txt"><b>悬浮动态歌词 <em class="opt-state" id="settings-float-lyric-state">关闭</em></b><small id="settings-float-lyric-sub">切到后台后在屏幕顶部显示动态歌词（安卓 App，可上下拖动）</small></span>
             </button>
           </div>
         </div>
@@ -533,7 +523,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.1.8 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.1.9 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -705,10 +695,10 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script defer src="platform.js?v=138"></script>
-  <script defer src="sources.js?v=138"></script>
-  <script defer src="localmedia.js?v=138"></script>
-  <script defer src="lyric-stage.js?v=138"></script>
-  <script defer src="app.js?v=138"></script>
+  <script defer src="platform.js?v=139"></script>
+  <script defer src="sources.js?v=139"></script>
+  <script defer src="localmedia.js?v=139"></script>
+  <script defer src="lyric-stage.js?v=139"></script>
+  <script defer src="app.js?v=139"></script>
 </body>
 </html>

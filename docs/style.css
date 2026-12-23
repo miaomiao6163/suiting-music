@@ -926,6 +926,14 @@ body.has-app-bg .like-card {
   font-size: 15px; font-weight: 800; transition: background .15s;
 }
 .more-orb:active .orb-circle { background: #33333c; }
+/* V1.1.9：全屏歌词入口——更多面板里唯一的金色点缀，克制精致不抢眼 */
+.more-orb.orb-feature .orb-circle {
+  background: linear-gradient(135deg, #ffe2a6 0%, #ffd166 58%, #ffb7cd 100%);
+  color: #261b0c;
+  box-shadow: 0 5px 16px rgba(255, 190, 90, .22), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+.more-orb.orb-feature:active .orb-circle { filter: brightness(.96); background: linear-gradient(135deg, #ffe2a6 0%, #ffd166 58%, #ffb7cd 100%); }
+.more-orb.orb-feature .orb-label { color: rgba(255, 232, 190, .88); font-weight: 600; }
 .orb-num { font-size: 14px; letter-spacing: .2px; }
 .orb-txt { font-size: 10.5px; letter-spacing: .2px; }
 .orb-label { font-size: 11px; color: rgba(255, 255, 255, .7); white-space: nowrap; }

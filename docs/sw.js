@@ -1,11 +1,9 @@
-/* 随听音乐 V1.1.8 · Service Worker：App 壳秒开缓存 + 背景高清图全量预缓存 + 页面网络优先 350ms 兜底回缓存 */
-const CACHE = 'suiting-shell-v138-1';
+/* 随听音乐 V1.1.9 · Service Worker：极简壳秒开缓存 + 背景图按需缓存 + 页面网络优先 220ms 兜底回缓存 */
+const CACHE = 'suiting-shell-v139-1';
 const SHELL = [
-  './', './index.html', './style.css?v=138', './lyric-stage.css?v=138', './platform.js?v=138',
-  './sources.js?v=138', './localmedia.js?v=138', './lyric-stage.js?v=138', './app.js?v=138', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
-  './bg/red.webp?v=138', './bg/miku.webp?v=138', './bg/star.webp?v=138',
-  './bg/thumb/red.webp?v=138', './bg/thumb/miku.webp?v=138', './bg/thumb/star.webp?v=138'
+  './', './index.html', './style.css?v=139', './lyric-stage.css?v=139', './platform.js?v=139',
+  './sources.js?v=139', './localmedia.js?v=139', './lyric-stage.js?v=139', './app.js?v=139',
+  './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (e) => {
@@ -33,7 +31,7 @@ self.addEventListener('fetch', (e) => {
   if (u.pathname.indexOf('__proxy') >= 0) return;
 
   if (req.mode === 'navigate') {
-    // 页面：优先网络拿最新（350ms 内返回就直接用）；慢网/离线立即用缓存 HTML，后台继续刷新缓存
+    // 页面：优先网络拿最新（220ms 内返回直接用）；慢网/离线立即用缓存 HTML，后台继续刷新缓存
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match('./index.html');
@@ -46,7 +44,7 @@ self.addEventListener('fetch', (e) => {
         return r || (await cache.match('./')) || Response.error();
       }
       e.waitUntil(netP.then(() => {}).catch(() => {}));
-      const timeout = new Promise((resolve) => setTimeout(() => resolve('timeout'), 350));
+      const timeout = new Promise((resolve) => setTimeout(() => resolve('timeout'), 220));
       const first = await Promise.race([netP.then((r) => r || 'timeout'), timeout]);
       if (first && first !== 'timeout') return first;
       return cached;
@@ -54,7 +52,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // 静态资源（带 ?v=131 版本号，内容不变）：缓存优先，命中直接秒开
+  // 静态资源与背景图：缓存优先，命中直接秒开；未命中再走网络并按需写入缓存（不阻塞首屏）
   e.respondWith(caches.match(req).then((hit) => {
     if (hit) return hit;
     return fetch(req).then((res) => {
