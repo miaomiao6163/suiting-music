@@ -1437,9 +1437,54 @@
     return dedupeAndMerge(collected.slice());
   }
 
+  // 公开网页版汽水曲库：由 GitHub Actions 定时刷新为同源静态 JSON，绕开浏览器 CORS，直链约 24h 有效
+  let _qsCatalogCache = null;
+  async function fetchQishuiCatalog(force) {
+    if (!force && _qsCatalogCache && (Date.now() - _qsCatalogCache.at < 2 * 60 * 1000)) return _qsCatalogCache.rows;
+    const v = Math.floor(Date.now() / 300000);
+    const res = await fetch('./qishui_catalog.json?v=' + v, { cache: 'no-store' });
+    if (!res || !res.ok) throw new Error('QS_CATALOG_HTTP_' + (res && res.status));
+    const j = await res.json();
+    const now = Math.floor(Date.now() / 1000);
+    const rows = [];
+    ((j && j.tracks) || []).forEach((t) => {
+      if (!t || !t.id || !t.audioUrl) return;
+      const exp = Number(t.expireAt) || 0;
+      if (exp && exp <= now + 30) return;
+      rows.push({
+        source: 'qishui', sourceId: String(t.sourceId || t.id), title: t.title || '未知曲目',
+        artist: t.artist || '未知歌手', album: t.album || '', coverUrl: t.coverUrl || '',
+        duration: Number(t.duration) || 0, audioUrl: t.audioUrl, qualityTag: t.qualityTag || '高音质',
+        preview: false,
+        meta: { trackId: String(t.sourceId || t.id), qsExpireAt: exp, qsStyles: Array.isArray(t.styles) ? t.styles.slice() : [] }
+      });
+    });
+    _qsCatalogCache = { at: Date.now(), rows };
+    return rows;
+  }
+
   // 解析一个候选音源 → 可播放直链
   async function resolveCandidate(cand, quality) {
-    const fn = RESOLVERS[cand && cand.source];
+    if (!cand) return null;
+    // 汽水目录曲目：优先用已验证的未加密直链；过期时尝试刷新一次目录再拿新直链
+    if (cand.source === 'qishui' && cand.audioUrl) {
+      const exp = Number(cand.meta && cand.meta.qsExpireAt) || 0;
+      const usable = () => (!exp || exp * 1000 > Date.now() + 15000);
+      if (usable()) {
+        return { url: cand.audioUrl, preview: false, qualityTag: cand.qualityTag || '高音质', duration: Number(cand.duration) || 0, coverUrl: cand.coverUrl || '' };
+      }
+      try {
+        const rows = await fetchQishuiCatalog(true);
+        const hit = rows.find((x) => String(x.sourceId) === String(cand.sourceId));
+        if (hit && hit.audioUrl && (!hit.meta.qsExpireAt || hit.meta.qsExpireAt * 1000 > Date.now() + 15000)) {
+          cand.audioUrl = hit.audioUrl;
+          cand.qualityTag = hit.qualityTag || cand.qualityTag || '高音质';
+          cand.meta = Object.assign({}, cand.meta || {}, hit.meta || {});
+          return { url: hit.audioUrl, preview: false, qualityTag: cand.qualityTag, duration: hit.duration || Number(cand.duration) || 0, coverUrl: hit.coverUrl || cand.coverUrl || '' };
+        }
+      } catch (_) {}
+    }
+    const fn = RESOLVERS[cand.source];
     if (!fn) return null;
     try {
       const r = await fn(cand, quality || 'flac');
@@ -1647,7 +1692,7 @@
     // V1.0.4 新增：音频直链体检 / 汽水分享页解析 / 汽水歌单分享页解析
     probeAudioUrl, parseQishuiRouterData, qishuiPlaylistShareDetail, qishuiPlaylistShareFromHtml, qishuiShareTrackToCand,
     // V1.0.3 新增
-    searchQishuiVideo, qishuiVideoPlayUrl, qishuiPlaylistDetail, fetchQishuiHotChart, fetchQishuiFeed,
+    searchQishuiVideo, qishuiVideoPlayUrl, qishuiPlaylistDetail, fetchQishuiHotChart, fetchQishuiFeed, fetchQishuiCatalog,
     fetchNeteaseHotChart, fetchQQHotChart, fetchHotChart,
     fetchCommentsForTrack, fetchCommentsForCandidate, fetchNeteaseComments, fetchNeteaseLyric, fetchNeteaseSongDetail,
     // V1.0.7 新增：坏音源文案识别 / 评论图片抽取

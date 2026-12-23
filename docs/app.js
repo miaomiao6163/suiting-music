@@ -254,6 +254,8 @@
     const c = (t.candidates && t.candidates[0]) || {};
     const sid = trackSourceId(t);
     const src = String(c.source || t.source || '');
+    // 汽水目录曲目已在生成端做过年轻向筛选，且自带可播放直链，直接放行
+    if (src === 'qishui' && c.audioUrl && c.meta && c.meta.qsExpireAt) return true;
     if (src === 'qishui' && /^\d{19}$/.test(sid) && sid < '7480000000000000000') {
       if (!/202[4-9]|新歌|热歌|爆款|dj|remix|0\.9x|版|纯音乐|伴奏/i.test(title)) return false;
     }
@@ -406,7 +408,8 @@
         source: t.source, sourceName: t.sourceName, isRemote: true,
         candidates: (t.candidates || []).map((c) => ({
           source: c.source, sourceId: c.sourceId, title: c.title, artist: c.artist, album: c.album || '',
-          coverUrl: c.coverUrl || '', duration: c.duration || 0, meta: c.meta || {}
+          coverUrl: c.coverUrl || '', duration: c.duration || 0, meta: c.meta || {},
+          audioUrl: c.audioUrl || '', qualityTag: c.qualityTag || '', preview: !!c.preview
         })),
         activeCandidateIndex: t.activeCandidateIndex || 0,
         qualityTag: t.qualityTag || '', preview: !!t.preview,
@@ -418,7 +421,7 @@
   function persistNow() {
     try {
       const data = {
-        v: 111,
+        v: 112,
         view: state.view,
         feedMode: state.feedMode,
         feedPools: state.feedPools,
@@ -478,8 +481,8 @@
         Object.keys(raw.unplayable).forEach((k) => { const t = Number(raw.unplayable[k]) || 0; if (k && t > cut) state.unplayable[k] = t; });
       }
       if (raw.feedPoolAt && typeof raw.feedPoolAt === 'object') state.feedPoolAt = raw.feedPoolAt;
-      // V1.0.10 / V1.0.11：默认推荐流改为年轻向并学习「我的喜欢」，升级后清掉旧版缓存的默认池，立即重新拉歌
-      if (Number(raw.v) < 111) {
+      // V1.0.11 网页修订：默认流改为 70% 汽水目录 + 30% QQ，升级后清掉旧的纯 QQ 默认池，立即重新拉歌
+      if (Number(raw.v) < 112) {
         state.feedPools.pop = [];
         state.feedIndex.pop = 0;
         state.feedPoolAt.pop = 0;
@@ -638,6 +641,7 @@
     if (audioEl) return audioEl;
     const a = new Audio();
     a.preload = 'auto';
+    try { a.referrerPolicy = 'no-referrer'; } catch (_) {}
     try { a.playbackRate = currentSpeed(); } catch (_) {}
     audioEl = a;
     a.addEventListener('timeupdate', () => { if (!switchingSrc && !seekDrag.active) state.currentTime = a.currentTime || 0; });
@@ -1490,6 +1494,63 @@
     return out;
   }
 
+  // =========================================================================
+  // 9.4 网页版默认流：70% 汽水音乐（同源静态曲库）+ 30% QQ 音乐
+  // =========================================================================
+  function styleIdsFromKeywords(kws) {
+    const ids = [];
+    POP_STYLE_PROFILES.forEach((p) => {
+      const list = (p.webKws || []).concat(p.kws || []);
+      if ((kws || []).some((k) => list.indexOf(k) >= 0) && ids.indexOf(p.id) < 0) ids.push(p.id);
+    });
+    // 「我的喜欢」里学到的风格也纳入优先
+    userStyleProfiles().slice(0, 2).forEach((x) => { if (ids.indexOf(x.p.id) < 0) ids.push(x.p.id); });
+    return ids;
+  }
+  function prioritizeQishuiRows(rows, kws) {
+    const styleIds = styleIdsFromKeywords(kws);
+    if (!styleIds.length) return shuffle((rows || []).slice());
+    const matched = [], feed = [], other = [];
+    (rows || []).forEach((t) => {
+      const c = (t && t.candidates && t.candidates[0]) || {};
+      const styles = (c.meta && c.meta.qsStyles) || (t && t.meta && t.meta.qsStyles) || [];
+      if (styleIds.some((s) => styles.indexOf(s) >= 0)) matched.push(t);
+      else if (styles.indexOf('feed') >= 0) feed.push(t);
+      else other.push(t);
+    });
+    return shuffle(matched).concat(shuffle(feed)).concat(shuffle(other));
+  }
+  function mixQishuiQQ(qsRows, qqRows, total) {
+    total = total || 26;
+    const qs = [], qq = [], seen = new Set();
+    const take = (list, out) => {
+      (list || []).forEach((t) => {
+        if (!t || !t.id) return;
+        const key = String(t.title || '').toLowerCase().replace(/\s+/g, '') + '|' + String(t.artist || '').toLowerCase().replace(/\s+/g, '');
+        if (seen.has(key)) return;
+        seen.add(key); out.push(t);
+      });
+    };
+    take(qsRows, qs); take(qqRows, qq);
+    if (!qs.length) return qq.slice(0, total);
+    if (!qq.length) return qs.slice(0, total);
+    // QQ 候选不足时同步缩减总量，保证曲库里汽水:QQ 仍稳定在 7:3，而不是被汽水填满
+    total = Math.max(10, Math.min(total, Math.floor(qq.length / 0.3)));
+    const qCap = Math.min(qs.length, total), uCap = Math.min(qq.length, total);
+    let qTarget = Math.min(qCap, Math.round(total * 0.7));
+    let uTarget = Math.min(uCap, total - qTarget);
+    if (qTarget + uTarget < total) qTarget = Math.min(qCap, total - uTarget);
+    // 固定 7:3 交错，首屏第一首是汽水音乐
+    let qi = 0, ui = 0, out = [], acc = 0.35;
+    while (out.length < total && (qi < qTarget || ui < uTarget)) {
+      if (qi >= qTarget) { out.push(qq[ui++]); continue; }
+      if (ui >= uTarget) { out.push(qs[qi++]); continue; }
+      acc += 0.7;
+      if (acc >= 0.999999) { out.push(qs[qi++]); acc -= 1; } else out.push(qq[ui++]);
+    }
+    return out;
+  }
+
   function updateFeedLoadingUI() {
     const box = el.feed_loading;
     if (box) {
@@ -1521,8 +1582,8 @@
     return !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(h);
   }
   function feedSourceWeights() {
-    // 网页版部署在 GitHub Pages 时没有同源代理：汽水 / 网易云 / gdstudio 会被 CORS 拦掉，
-    // 只有 QQ（vkeys）接口可直接跨域，因此网页版默认流直接用 QQ 单源，首屏更快
+    // 网页版部署在 GitHub Pages 时只有 QQ（vkeys）接口可直接跨域：
+    // 默认 pop 流另外读取同源 qishui_catalog.json 提供 70% 汽水曲目，这里只负责 QQ 的 30% 搜索
     if (webDirectOnly()) return { qq: 1 };
     const sp = (state.taste && state.taste.sourcePlays) || {};
     let top = '', topN = 0, total = 0;
@@ -1627,8 +1688,9 @@
       // V1.0.11：默认模式渐进式加载 —— 谁先返回先渲染，不再等所有源 + 视频全部返回
       if (mode === 'pop') {
         const directWeb = webDirectOnly();
+        // 网页版：读取同源静态汽水曲库（GitHub Actions 定时刷新）；App 端仍走汽水推荐流
         const feedP = directWeb
-          ? Promise.resolve([])
+          ? S.fetchQishuiCatalog().then((rows) => S.dedupeAndMerge(rows || [])).catch(() => [])
           : S.fetchQishuiFeed(32).then((rows) => S.dedupeAndMerge(rows || [])).catch(() => []);
         const searchPs = kwsUse.map((kw) => searchFeedByWeights(kw, 18, 2600).catch(() => []));
         const slots = [feedP].concat(searchPs);
@@ -1642,13 +1704,27 @@
             .then((bs) => interleaveShuffle(bs)).catch(() => []);
         }
 
-        const makeMixed = () => {
+        const makeMixed = (maxTotal) => {
+          const limit = maxTotal || (opts.refresh ? 26 : 22);
           const feedRows = sortFreshRows((results[0] || []).filter(isFreshPopTrack));
           const searchBatches = results.slice(1).map((b) => (b || []).filter(isFreshPopTrack));
+          if (directWeb) {
+            // 网页版：70% 汽水音乐 + 30% QQ 音乐，且按本次风格词/「我的喜欢」优先挑汽水曲目
+            const qqRows = interleaveShuffle(searchBatches);
+            const qsRows = prioritizeQishuiRows(feedRows, kwsUse);
+            return mixQishuiQQ(qsRows, qqRows, limit);
+          }
           // 关键词定向结果排前，汽水默认流作为补充，避免默认流里偶发老歌占首屏
           return interleaveShuffle(searchBatches).concat(feedRows);
         };
         const hasUsable = () => {
+          if (directWeb) {
+            // 先等汽水目录回来；再等至少一个 QQ 关键词回来（最多等 1.5s 兜底），保证首屏就是 7:3 混合
+            if (results[0] === null) return false;
+            const qqHasRows = results.slice(1).some((r) => Array.isArray(r) && r.length > 0);
+            const qqPending = results.slice(1).some((r) => r === null);
+            if (qqPending && !qqHasRows) return false;
+          }
           const m = makeMixed();
           for (let i = 0; i < m.length; i++) {
             const t = m[i];
@@ -1695,7 +1771,7 @@
             await allSettledP;
             if (state._feedLoadSeq !== loadSeq) return;
             const curPool = state.feedPools[mode] || [];
-            const more = addTracksToFeedPool(mode, makeMixed(), curPool, { refresh: false }, Math.max(0, MODE_POOL_MAX - curPool.length));
+            const more = addTracksToFeedPool(mode, makeMixed(MODE_POOL_MAX), curPool, { refresh: false }, Math.max(0, MODE_POOL_MAX - curPool.length));
             if (more.length) {
               state.feedPools[mode] = curPool.concat(more);
               schedulePersist();

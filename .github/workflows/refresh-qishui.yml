@@ -1,0 +1,36 @@
+name: Refresh Qishui catalog
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-qishui-catalog
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Refresh docs/qishui_catalog.json
+        run: python3 tools/refresh_qishui_catalog.py
+
+      - name: Commit and push catalog
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/qishui_catalog.json
+          if git diff --cached --quiet; then
+            echo "catalog unchanged"
+          else
+            git commit -m "chore: refresh qishui catalog"
+            git push
+          fi
