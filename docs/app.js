@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.18 · app.js（高速多线路后台更新 + 四款精选背景 + 汽水歌单播放修复）
+   随听音乐 V1.1.1 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.0.18';
-  const APP_VERSION_CODE = 18;
+  const APP_VERSION = '1.1.1';
+  const APP_VERSION_CODE = 10101;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -3351,9 +3351,53 @@
   // V1.0.8：分享面板（复制链接 / 微信好友 / 微信朋友圈 / QQ好友 / QQ空间 / 新浪微博）
 
   // —— 设置（我的右上角齿轮）：App 全局背景图（覆盖 随听 / 搜索 / 我的 / 播放页 / 歌单页 整个 App）——
-  // V1.0.18：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
-  const BG_PRESET_URLS = { red: 'bg/red.jpg?v=120', miku: 'bg/miku.jpg?v=120', star: 'bg/star.jpg?v=120' };
+  // V1.1.1：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
+  // 优先使用 WebP 高清图（1080×1920），旧浏览器回退 JPEG；三张在启动时一起预编码解码，切换时直接出图不闪不糊
+  const BG_PRESET_URLS = {
+    red: { webp: 'bg/red.webp?v=131', jpg: 'bg/red.jpg?v=120' },
+    miku: { webp: 'bg/miku.webp?v=131', jpg: 'bg/miku.jpg?v=120' },
+    star: { webp: 'bg/star.webp?v=131', jpg: 'bg/star.jpg?v=120' }
+  };
   const BG_PRESET_NAMES = { red: '绯红（默认）', miku: '初音未来', star: '星空', system: '系统默认' };
+  let _bgWebpSupport = null;
+  function supportsWebpBg() {
+    if (_bgWebpSupport !== null) return _bgWebpSupport;
+    try {
+      const c = document.createElement('canvas');
+      _bgWebpSupport = c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+    } catch (_) { _bgWebpSupport = false; }
+    return _bgWebpSupport;
+  }
+  function bgPresetAssetUrl(key) {
+    const p = BG_PRESET_URLS[key];
+    if (!p) return '';
+    return supportsWebpBg() ? p.webp : p.jpg;
+  }
+  const _bgPresetImgs = {};
+  function loadBgPresetImage(key) {
+    if (_bgPresetImgs[key]) return _bgPresetImgs[key].p;
+    const url = bgPresetAssetUrl(key);
+    const img = new Image();
+    img.decoding = 'async';
+    const p = new Promise((resolve) => {
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(img); };
+      img.onload = () => { try { if (img.decode) img.decode().then(finish, finish); else finish(); } catch (_) { finish(); } };
+      img.onerror = finish;
+      img.src = url;
+      if (img.complete && img.naturalWidth) finish();
+    });
+    _bgPresetImgs[key] = { img, p };
+    return p;
+  }
+  let _bgAllReadyP = null;
+  function preloadAllBgPresets() {
+    if (!_bgAllReadyP) {
+      const list = ['red', 'miku', 'star'].map((k) => loadBgPresetImage(k));
+      _bgAllReadyP = Promise.all(list).then(() => true);
+    }
+    return _bgAllReadyP;
+  }
   function normalizeBgSetting(v) {
     const s0 = String(v == null ? '' : v);
     if (s0 === 'preset:system') return 'preset:system';
@@ -3389,7 +3433,7 @@
     if (state.settings) state.settings.likesBg = raw;
     const m = raw.match(/^preset:(red|miku|star|system)$/);
     const key = m ? m[1] : 'custom';
-    const url = m ? (BG_PRESET_URLS[key] || '') : raw;
+    const url = m ? bgPresetAssetUrl(key) : raw;
     try {
       const rootEl = document.documentElement;
       if (url) {
@@ -3409,6 +3453,7 @@
   }
   function setBgPreset(key) {
     if (!['red', 'miku', 'star', 'system'].includes(key)) return;
+    try { if (key !== 'system') loadBgPresetImage(key); } catch (_) {}
     state.settings.likesBg = 'preset:' + key;
     applyLikesBg();
     schedulePersist();
@@ -5794,6 +5839,7 @@
     cacheEls();
     loadState();
     applyLikesBg();   // V1.0.7：自定义背景图立即覆盖整个 App
+    try { preloadAllBgPresets(); } catch (_) {}   // V1.1.1：三张高清背景启动即并行预解码
     syncMoreSheet();  // V1.0.8：启动即把已保存的播放模式/倍速/音质同步到「更多」面板
 
     // 恢复 UI 选择态
@@ -5876,13 +5922,23 @@
       setTimeout(() => { refreshWebDownloads().then(() => { if (state.view === 'mine') renderDownloadPanes(); }); }, 0);
     }
 
-    // 开屏：纯黑底 + 居中随听 logo，约 1 秒后淡出移除（无白屏、无放大动画）
+    // V1.1.1：三张高清背景全部预解码完成后再收起开屏（最短 120ms，最长等 4.2s 兜底）
+    // 这样首屏一出现就是完整清晰背景；点切换其他背景也直接出高清图，不再先糊后清、底部黑块
     const splash = $('splash');
     if (splash) {
-      setTimeout(() => {
-        splash.classList.add('out');
-        setTimeout(() => { try { if (splash.parentNode) splash.parentNode.removeChild(splash); } catch (_) {} }, 280);
-      }, 1050);
+      let dismissed = false;
+      const dismissSplash = () => {
+        if (dismissed) return;
+        dismissed = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          splash.classList.add('out');
+          setTimeout(() => { try { if (splash.parentNode) splash.parentNode.removeChild(splash); } catch (_) {} }, 220);
+        }));
+      };
+      const minDelay = new Promise((r) => setTimeout(r, 120));
+      const maxWait = new Promise((r) => setTimeout(r, 4200));
+      const ready = _bgAllReadyP || preloadAllBgPresets();
+      Promise.race([Promise.all([minDelay, ready]).then(() => true), maxWait]).then(dismissSplash);
     }
 
     // 定时持久化播放进度
