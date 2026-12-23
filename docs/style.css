@@ -36,14 +36,15 @@ img { display: block; }
 b { font-weight: 700; }
 .hidden { display: none !important; }
 
-/* —— 修复：搜索框长按出现系统黑色长条（文本选择浮层）—— */
+/* —— V1.5.5：输入框恢复文本选择/编辑（之前全局 user-select:none + 透明选中导致粘贴/删除出现黑块）—— */
 input, textarea {
-  -webkit-user-select: none !important;
-  user-select: none !important;
+  -webkit-user-select: text !important;
+  user-select: text !important;
   -webkit-touch-callout: none !important;
   caret-color: var(--accent);
+  -webkit-text-fill-color: currentColor;
 }
-input::selection, textarea::selection { background: transparent; }
+input::selection, textarea::selection { background: rgba(255, 45, 111, .42); color: #fff; }
 
 .scroll-y { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .scroll-y::-webkit-scrollbar { display: none; }
@@ -1054,6 +1055,35 @@ body.has-app-bg .like-card {
 
 
 
+
+/* —— V1.5.5：导入输入框（防黑块 / 高可读浅底 + 自定义浅色确认弹窗）—— */
+#import-input {
+  background: #22222d !important;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, .24) !important;
+  min-height: 116px;
+  max-height: 190px;
+  line-height: 1.55;
+  word-break: break-all;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+#import-input:focus { border-color: #ff4d84 !important; box-shadow: 0 0 0 2px rgba(255, 45, 111, .18); }
+#modal-confirm .confirm-card {
+  background: #f5f5fa; color: #181820;
+  border: 1px solid rgba(0, 0, 0, .08);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+}
+#modal-confirm .confirm-card h3 { color: #14141b; margin-bottom: 10px; }
+.confirm-desc { margin: 0 0 6px; font-size: 14px; line-height: 1.65; color: #464652; word-break: break-word; }
+#modal-confirm .modal-btns { margin-top: 18px; }
+#modal-confirm .ghost-btn { background: #e4e4ed; color: #262631; border-radius: 12px; font-weight: 700; }
+#modal-confirm .ghost-btn:active { background: #d7d7e2; }
+#modal-confirm .confirm-ok {
+  height: 38px; padding: 0 20px; border-radius: 12px;
+  background: #e5374a; color: #fff; font-size: 14px; font-weight: 800;
+}
+#modal-confirm .confirm-ok:active { background: #cf2c3e; }
 
 /* ==========================================================================
    V1.0.8 web / iOS：网页版、iOS版样式适配

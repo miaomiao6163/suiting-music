@@ -376,6 +376,31 @@
     });
   }
 
+  // V1.5.5：安卓 Capacitor WebView 里 fetch 有时不走 CapacitorHttp（跨域被拦），
+  // 歌词/搜索请求失败时原生通道再兜底一次，确保 QQ/LRCLIB 歌词能加载出来。
+  async function nativeTextFetch(url, options) {
+    const C = window.Capacitor;
+    if (!C) return null;
+    const headers = { 'User-Agent': UA.desktop, 'Accept': 'application/json, text/plain, */*' };
+    try { new Headers((options && options.headers) || {}).forEach((v, k) => { headers[k] = v; }); } catch (_) {}
+    const decode = (r) => {
+      if (!r || r.status < 200 || r.status >= 300 || r.data == null) return null;
+      return (typeof r.data === 'string') ? r.data : JSON.stringify(r.data);
+    };
+    try {
+      if (C.Plugins && C.Plugins.CapacitorHttp && typeof C.Plugins.CapacitorHttp.get === 'function') {
+        const t = decode(await C.Plugins.CapacitorHttp.get({ url: String(url), headers: headers, responseType: 'text' }));
+        if (t != null) return t;
+      }
+    } catch (_) {}
+    try {
+      if (typeof C.nativePromise === 'function') {
+        const t = decode(await C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: (options && options.method) || 'GET', headers: headers, responseType: 'text' }));
+        if (t != null) return t;
+      }
+    } catch (_) {}
+    return null;
+  }
   async function fetchText(url, opts, timeout) {
     timeout = timeout || 9000;
     const options = Object.assign({}, opts || {});
@@ -394,8 +419,17 @@
       }, timeout);
     });
     const work = (async () => {
-      const res = await fetch(url, options);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      let res = null;
+      try { res = await fetch(url, options); } catch (err) {
+        const alt = await nativeTextFetch(url, options);
+        if (alt != null) return alt;
+        throw err;
+      }
+      if (!res || !res.ok) {
+        const alt = await nativeTextFetch(url, options);
+        if (alt != null) return alt;
+        throw new Error('HTTP ' + (res && res.status));
+      }
       return await res.text();
     })();
     try {
@@ -2146,7 +2180,9 @@
       let list = [];
       try {
         const u = 'https://lrclib.net/api/search?' + new URLSearchParams(paramsList[pi]).toString();
-        const r = await fetchJSON(u, { headers: { 'Accept': 'application/json' } }, 7000);
+        const lrHeaders = { 'Accept': 'application/json' };
+        try { if (!(window.SuiTingPlatform && window.SuiTingPlatform.isWeb)) lrHeaders['User-Agent'] = UA.desktop; } catch (_) {}
+        const r = await fetchJSON(u, { headers: lrHeaders }, 7000);
         list = Array.isArray(r) ? r : [];
       } catch (_) { list = []; }
       const ranked = [];
@@ -2276,7 +2312,7 @@
     searchQishui, searchQishuiOpen, searchNetease, searchQQ, searchKuwo, searchKugou,
     searchSource, searchAllMerged, dedupeAndMerge,
     resolveCandidate, resolveQishui, resolveNetease, resolveQQ, resolveKuwo, resolveKugou,
-    expandCandidates, fetchLyricsForTrack, fetchQishuiShare, neteaseCover, fetchQishuiSeoTrack,
+    expandCandidates, fetchLyricsForTrack, lyricContentCheck, fetchQishuiShare, neteaseCover, fetchQishuiSeoTrack,
     // V1.0.4 新增：音频直链体检 / 汽水分享页解析 / 汽水歌单分享页解析
     probeAudioUrl, parseQishuiRouterData, qishuiPlaylistShareDetail, qishuiPlaylistShareFromHtml, qishuiShareTrackToCand,
     // V1.0.3 新增

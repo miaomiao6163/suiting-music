@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.4 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.5.5 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.4';
-  const APP_VERSION_CODE = 10504;
+  const APP_VERSION = '1.5.5';
+  const APP_VERSION_CODE = 10505;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -397,6 +397,7 @@
       'pd-search-bar', 'pd-search-input', 'pd-search-clear', 'pd-sort-line', 'pd-sort-label', 'pd-sort-reset',
       'pd-batch-head', 'pd-sel-all', 'pd-sel-all-box', 'pd-sel-all-txt', 'pd-sel-count', 'pd-batch-done',
       'pd-batch-foot', 'modal-pd-sort', 'pd-sort-options', 'modal-batch-addto', 'batch-addto-list',
+      'modal-confirm', 'confirm-title', 'confirm-desc', 'confirm-ok',
       'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go', 'update-later', 'update-browser',
       'update-progress', 'update-progress-text', 'update-progress-pct', 'update-progress-fill', 'update-progress-sub',
       'settings-check-update', 'settings-version-sub',
@@ -1209,6 +1210,17 @@
   // 一首歌解析/播放彻底失败：标记不可播 + 从池子删除 + 自动跳下一首（永不弹「暂时无法播放」）
   function handleTrackUnplayable(track) {
     if (!track) return;
+    // V1.5.5：B 站曲目播放失败绝不能自动跳到下一首（否则用户点上面却听到下面那首）
+    if (track.bili || track.source === 'bilibili') {
+      state.isPlaying = false;
+      state._audioRetry = 0;
+      track._audioRetry = 0;
+      (track.candidates || []).forEach((c) => { if (c && c.source === 'bilibili') { c._bad = false; c._resolved = null; } });
+      updateTransportUI();
+      schedulePersist();
+      toast('B 站音频加载失败，请检查网络后再点一次播放');
+      return;
+    }
     const wasInFeed = markUnplayable(track);
     const now = Date.now();
     if (now - (state._autoSkipAt || 0) > 10000) state._autoSkipCount = 0;
@@ -1261,10 +1273,21 @@
     track = registerRemote(track) || track;
     state.currentTrackId = track.id;
     state.videoMode = false;
+    // V1.5.5：歌词在点击播放时就开始匹配，不等音频解析/缓存完成（避免 B 站歌一直无歌词）
+    if (!track.isVideo && hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
 
     let info = null;
-    if (track.bili && !track._biliCachedUrl && track.biliCacheId) {
-      try { await hydrateBiliCache(); } catch (_) {}
+    // V1.5.5：B 站音频必须播放本地缓存（blob / 手机本地文件），不能直接把 CDN 直链交给 <audio>：
+    // 安卓 WebView 无法携带 B 站要求的 Referer/桌面 UA，直链必 403；下载失败后还会自动跳到下一首。
+    if (track.bili && !track._biliCachedUrl) {
+      setResolving(true);
+      try {
+        if (track._biliCaching) { try { await track._biliCaching; } catch (_) {} }
+        if (!track._biliCachedUrl && track.biliCacheId) { try { await hydrateBiliCache(); } catch (_) {} }
+        if (!track._biliCachedUrl) { try { await cacheBiliTrack(track, { quiet: true }); } catch (_) {} }
+      } catch (_) {}
+      if (token !== playToken) { setResolving(false); return; }
+      setResolving(false);
     }
     if (track.bili && track._biliCachedUrl) {
       info = { url: track._biliCachedUrl, preview: false, qualityTag: '本地缓存' };
@@ -1412,6 +1435,7 @@
     state.videoMode = false;
     // V1.5.4：切到普通音频时立刻停掉随听视频（包括正在缓冲/解析新音源的阶段）
     if (feedVideoEl) { pauseMediaSilently(feedVideoEl); try { syncFeedVideoOverlay(); } catch (_) {} }
+    if (!track.isVideo && hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
     updateNowPlayingUI(track);
     refreshTrackListsCurrent();
     startAudio(track, { seekTo: 0, manual: !!opts.manual });
@@ -3166,15 +3190,23 @@
     const sel = (state._pdSel || []).filter((id) => curIds.indexOf(id) >= 0);
     if (!sel.length) { toast('先勾选要删除的歌曲'); return; }
     const name = pdNameOf(st);
-    let ok = true;
-    try { ok = window.confirm('确定从「' + name + '」删除选中的 ' + sel.length + ' 首歌？'); } catch (_) {}
-    if (!ok) return;
-    pdSetIds(st, curIds.filter((id) => sel.indexOf(id) < 0));
-    state._pdSel = [];
-    toast('已从「' + name + '」删除 ' + sel.length + ' 首');
-    renderPlaylistDetail();
-    renderMine();
-    if (state.currentTrackId) refreshLikeUI(state.currentTrackId);
+    openConfirm({
+      title: '删除选中歌曲',
+      desc: '确定从「' + name + '」删除选中的 ' + sel.length + ' 首歌？删除后不会影响本地已下载文件。',
+      confirmText: '删除 ' + sel.length + ' 首',
+      onConfirm: function () {
+        const stNow = state.pdState || st;
+        const curNow = pdGetIds(stNow);
+        const selNow = (state._pdSel || []).filter((id) => curNow.indexOf(id) >= 0);
+        if (!selNow.length) return;
+        pdSetIds(stNow, curNow.filter((id) => selNow.indexOf(id) < 0));
+        state._pdSel = [];
+        toast('已从「' + name + '」删除 ' + selNow.length + ' 首');
+        renderPlaylistDetail();
+        renderMine();
+        if (state.currentTrackId) refreshLikeUI(state.currentTrackId);
+      }
+    });
   }
   async function batchDownloadSelected() {
     const ids = (state._pdSel || []).slice();
@@ -4525,13 +4557,22 @@
     if (m) m.classList.add('hidden');
     if (id === 'modal-create') state._createCtx = null;
     if (id === 'modal-addto') state._addtoTrackId = null;
+    if (id === 'modal-confirm') state._confirmCb = null;
     if (id === 'modal-more') { const sp = $('modal-speed'); if (sp) sp.classList.add('hidden'); }
   }
+  function openConfirm(opts) {
+    opts = opts || {};
+    if (el.confirm_title) el.confirm_title.textContent = opts.title || '确认操作';
+    if (el.confirm_desc) el.confirm_desc.textContent = opts.desc || '';
+    if (el.confirm_ok) el.confirm_ok.textContent = opts.confirmText || '确定';
+    state._confirmCb = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+    openModal('modal-confirm');
+  }
   function anyModalOpen() {
-    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-float-style', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-downloads', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-float-style', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-confirm', 'modal-update', 'modal-downloads', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
   }
   function closeTopModal() {
-    const order = ['modal-update', 'modal-downloads', 'modal-float-style', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
+    const order = ['modal-confirm', 'modal-update', 'modal-downloads', 'modal-float-style', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
     for (const id of order) {
       const m = $(id);
       if (m && !m.classList.contains('hidden')) { closeModal(id); return true; }
@@ -4866,11 +4907,13 @@
   // 13. 导入（链接 / 文本）
   // =========================================================================
   // V1.5.3：哔哩哔哩音频导入 + 本地缓存（视频下架后仍可离线听）
+  // V1.5.5：B 站 CDN / playurl 对移动端 WebView UA 会 403（桌面 UA 才放行），所有 B 站请求统一桌面 UA
+  const BILI_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
   function biliHeaders() {
     return {
-      'User-Agent': navigator.userAgent || 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36',
+      'User-Agent': BILI_UA,
       'Referer': 'https://www.bilibili.com/',
-      'Origin': 'https://www.bilibili.com'
+      'Accept': 'application/json, text/plain, */*'
     };
   }
   async function biliFetchText(url) {
@@ -4959,22 +5002,57 @@
       throw new Error('B 站接口返回异常');
     }
   }
+  function biliAudioLabel(a, kind) {
+    const bw = Number(a && a.bandwidth) || 0;
+    const mt = String((a && (a.mimeType || a.codecs)) || '');
+    if (kind === 'flac' || /flac/i.test(mt)) return 'B站 FLAC 无损';
+    if (bw >= 900000) return 'B站 Hi-Res';
+    if (bw >= 280000) return 'B站 320K';
+    if (bw >= 180000) return 'B站 192K';
+    return 'B站音频';
+  }
   async function biliPlayUrl(bvid, cid) {
     const base = 'https://api.bilibili.com/x/player/playurl?bvid=' + encodeURIComponent(bvid) + '&cid=' + encodeURIComponent(String(cid));
-    let r = null;
-    try { r = await biliFetchJson(base + '&qn=80&fnval=16&fnver=0&fourk=1'); } catch (_) { r = null; }
-    let d = r && r.data;
-    const audios = (d && d.dash && Array.isArray(d.dash.audio)) ? d.dash.audio.slice() : [];
-    if (audios.length) {
-      audios.sort((a, b) => (Number(b.bandwidth) || 0) - (Number(a.bandwidth) || 0));
-      const a = audios[0];
-      const u = a.baseUrl || a.base_url || a.url;
-      if (u) return { url: String(u).replace(/^http:\/\//i, 'https://'), qualityTag: 'B站音频' };
+    // V1.5.5：按 B 站 Hi-Res 视频逻辑请求最高规格（fnval=4048 同时要 DASH + 4K + 杜比 + 8K + FLAC），
+    // 未登录/普通视频没有 FLAC 时自动退回最高码率 AAC；有 FLAC 无损优先用 FLAC。
+    let d = null;
+    for (const extra of ['&qn=127&fnval=4048&fnver=0&fourk=1&try_look=1', '&qn=80&fnval=16&fnver=0&fourk=1']) {
+      try {
+        const r = await biliFetchJson(base + extra);
+        if (r && Number(r.code) === 0 && r.data) { d = r.data; break; }
+      } catch (_) {}
+    }
+    if (d && d.dash) {
+      const streams = [];
+      const addStream = (a, kind) => {
+        if (!a) return;
+        if (Array.isArray(a)) { a.forEach((x) => addStream(x, kind)); return; }
+        const u = a.baseUrl || a.base_url || a.url;
+        if (!u) return;
+        const urls = [];
+        const pushU = (x) => { const uu = String(x || '').replace(/^http:\/\//i, 'https://'); if (uu && urls.indexOf(uu) < 0) urls.push(uu); };
+        pushU(u);
+        const backups = a.backupUrl || a.backup_url || [];
+        if (Array.isArray(backups)) backups.forEach(pushU);
+        streams.push({ url: urls[0], urls: urls, bandwidth: Number(a.bandwidth) || 0, kind: kind, label: biliAudioLabel(a, kind) });
+      };
+      if (d.dash.flac) addStream(d.dash.flac.audio || d.dash.flac, 'flac');
+      if (Array.isArray(d.dash.audio)) addStream(d.dash.audio, 'aac');
+      if (d.dash.dolby) addStream(d.dash.dolby.audio || d.dash.dolby, 'dolby');
+      const rank = (x) => (x.kind === 'flac' ? 3 : (x.kind === 'aac' ? 2 : 1));
+      streams.sort((a, b) => (rank(b) - rank(a)) || (b.bandwidth - a.bandwidth));
+      if (streams.length) {
+        const best = streams[0];
+        return { url: best.url, urls: best.urls, qualityTag: best.label };
+      }
     }
     const r2 = await biliFetchJson(base + '&qn=64&fnval=0&platform=html5&high_quality=1');
     const d2 = r2 && r2.data;
     const durl = (d2 && Array.isArray(d2.durl) && d2.durl[0]) ? d2.durl[0] : null;
-    if (durl && (durl.url || durl.base_url)) return { url: String(durl.url || durl.base_url).replace(/^http:\/\//i, 'https://'), qualityTag: 'B站音频' };
+    if (durl && (durl.url || durl.base_url)) {
+      const u = String(durl.url || durl.base_url).replace(/^http:\/\//i, 'https://');
+      return { url: u, urls: [u], qualityTag: 'B站音频' };
+    }
     throw new Error('这首 B 站音频暂时解析不到，可能视频已下架或需要登录');
   }
   function cleanBiliSongTitle(rawTitle) {
@@ -5002,18 +5080,26 @@
     // V1.5.4：从「【4K|Hi-Res...】《战无不胜》- 陈小春」这类视频分 P 标题里提取真正的歌名
     title = cleanBiliSongTitle(title) || title;
     const cover = (typeof S.toHttps === 'function') ? S.toHttps(String(pg.first_frame || '')) : String(pg.first_frame || '');
+    let videoTitle = '', ownerName = '';
+    try {
+      const v = await biliFetchJson('https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(bvid));
+      if (v && Number(v.code) === 0 && v.data) {
+        videoTitle = String(v.data.title || '');
+        ownerName = String((v.data.owner && v.data.owner.name) || '');
+      }
+    } catch (_) {}
     const pu = await biliPlayUrl(bvid, cid);
-    return { bvid: bvid, cid: cid, page: Number(pg.page) || Number(page) || 1, part: String(pg.part || ''), title: title, artist: artist, cover: cover, duration: Number(pg.duration) || 0, url: pu.url, qualityTag: pu.qualityTag || 'B站音频' };
+    return { bvid: bvid, cid: cid, page: Number(pg.page) || Number(page) || 1, part: String(pg.part || ''), title: title, artist: artist, cover: cover, duration: Number(pg.duration) || 0, url: pu.url, urls: pu.urls || [pu.url], qualityTag: pu.qualityTag || 'B站音频', videoTitle: videoTitle, owner: ownerName };
   }
   async function importBilibili(target, setStatus) {
     let info;
     try { info = await biliResolveAudio(target.bvid, target.page || 1); } catch (e) { const msg = String((e && e.message) || e || ''); if (/^BILI_HTTP_/.test(msg)) throw new Error('B 站接口暂时拒绝请求（' + msg.replace('BILI_HTTP_', 'HTTP ') + '），请稍后重试'); throw e; }
-    const bili = { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, title: info.title, artist: info.artist, coverUrl: info.cover, duration: info.duration, url: info.url, qualityTag: info.qualityTag, urlAt: Date.now() };
+    const bili = { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, title: info.title, artist: info.artist, coverUrl: info.cover, duration: info.duration, url: info.url, urls: info.urls || [info.url], qualityTag: info.qualityTag, urlAt: Date.now(), videoTitle: info.videoTitle || '', owner: info.owner || '' };
     const cand = {
       source: 'bilibili', sourceId: info.bvid + ':' + info.cid, title: info.title, artist: info.artist,
       album: '哔哩哔哩 · ' + info.bvid, coverUrl: info.cover, duration: info.duration,
       audioUrl: info.url, qualityTag: info.qualityTag || 'B站音频', preview: false,
-      meta: { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, urlAt: Date.now(), bili: bili }
+      meta: { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, urls: info.urls || [info.url], urlAt: Date.now(), bili: bili }
     };
     // V1.5.4：B 站导入的曲目使用独立 id（bili:bvid:cid），与汽水/网易云/QQ 同曲完全分开，互不抢占
     const biliId = 'bili:' + info.bvid + ':' + String(info.cid || '');
@@ -5036,7 +5122,7 @@
       if (c) {
         c.bili = bili; c.title = info.title; c.artist = info.artist; c.duration = Number(info.duration) || c.duration || 0;
         c.audioUrl = info.url; c.qualityTag = cand.qualityTag;
-        c.meta = Object.assign({}, c.meta || {}, { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, urlAt: Date.now(), bili: bili });
+        c.meta = Object.assign({}, c.meta || {}, { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, urls: info.urls || [info.url], urlAt: Date.now(), bili: bili });
       }
       // V1.5.4：B 站导入的音乐只认 B 站音频，清掉可能因同曲合并带进来的汽水/网易云/QQ 候选
       t.candidates = (t.candidates || []).filter((x) => x && x.source === 'bilibili');
@@ -5047,20 +5133,58 @@
     if (setStatus) setStatus('已识别 B 站第 ' + info.page + ' P：' + info.title + ' - ' + info.artist);
     return t;
   }
-  async function biliFetchBlob(url) {
-    const C = window.Capacitor;
-    if (C && typeof C.nativePromise === 'function') {
-      const r = await C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: biliHeaders(), responseType: 'blob' });
-      if (r && r.status >= 200 && r.status < 300 && r.data != null) {
-        if (typeof Blob !== 'undefined' && r.data instanceof Blob) return r.data;
-        if (typeof r.data === 'string') {
-          const bin = atob(r.data);
-          const bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          return new Blob([bytes], { type: 'audio/mp4' });
+  function biliBlobFromData(data) {
+    try {
+      if (!data) return null;
+      if (typeof Blob !== 'undefined' && data instanceof Blob) return data.size > 1024 ? data : null;
+      if (typeof ArrayBuffer !== 'undefined') {
+        if (data instanceof ArrayBuffer) { const b = new Blob([data], { type: 'audio/mp4' }); return b.size > 1024 ? b : null; }
+        if (ArrayBuffer.isView && ArrayBuffer.isView(data)) { const b = new Blob([data.buffer], { type: 'audio/mp4' }); return b.size > 1024 ? b : null; }
+      }
+      if (typeof data === 'object') {
+        if (data.type === 'Buffer' && Array.isArray(data.data)) { const b = new Blob([new Uint8Array(data.data)], { type: 'audio/mp4' }); return b.size > 1024 ? b : null; }
+        if (typeof data.base64 === 'string') data = data.base64;
+        else if (typeof data.data === 'string') data = data.data;
+        else return null;
+      }
+      if (typeof data === 'string') {
+        let str = data.trim();
+        const m = str.match(/^data:[^;]+;base64,([\s\S]*)$/);
+        if (m) str = m[1];
+        str = str.replace(/\s+/g, '');
+        if (str.length > 1500) {
+          try {
+            const bin = atob(str);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const b = new Blob([bytes], { type: 'audio/mp4' });
+            if (b.size > 1024) return b;
+          } catch (_) {}
         }
       }
-      if (r && r.status) throw new Error('BILI_BLOB_' + r.status);
+    } catch (_) {}
+    return null;
+  }
+  async function biliFetchBlob(url) {
+    const C = window.Capacitor;
+    const hdrs = Object.assign({}, biliHeaders(), { 'Range': 'bytes=0-' });
+    const tries = [];
+    if (C && typeof C.nativePromise === 'function') {
+      tries.push(() => C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: hdrs, responseType: 'blob' }));
+      tries.push(() => C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: hdrs, responseType: 'arraybuffer' }));
+    }
+    if (C && C.Plugins && C.Plugins.CapacitorHttp && typeof C.Plugins.CapacitorHttp.get === 'function') {
+      tries.push(() => C.Plugins.CapacitorHttp.get({ url: String(url), headers: hdrs, responseType: 'blob' }));
+      tries.push(() => C.Plugins.CapacitorHttp.get({ url: String(url), headers: hdrs, responseType: 'arraybuffer' }));
+    }
+    for (let i = 0; i < tries.length; i++) {
+      try {
+        const r = await tries[i]();
+        if (r && r.status >= 200 && r.status < 300 && r.data != null) {
+          const b = biliBlobFromData(r.data);
+          if (b) return b;
+        }
+      } catch (_) {}
     }
     try {
       const rf = await fetch(String(url), { cache: 'no-store' });
@@ -5079,9 +5203,9 @@
     const b = track && track.bili;
     if (!b || !b.bvid || !b.cid) return '';
     const pu = await biliPlayUrl(b.bvid, b.cid);
-    b.url = pu.url; b.urlAt = Date.now(); b.qualityTag = pu.qualityTag || b.qualityTag || 'B站音频';
+    b.url = pu.url; b.urls = pu.urls || [pu.url]; b.urlAt = Date.now(); b.qualityTag = pu.qualityTag || b.qualityTag || 'B站音频';
     const cand = (track.candidates || []).find((c) => c.source === 'bilibili');
-    if (cand) { cand.audioUrl = pu.url; cand.qualityTag = b.qualityTag; cand.meta = Object.assign({}, cand.meta || {}, { urlAt: Date.now(), bili: b }); }
+    if (cand) { cand.audioUrl = pu.url; cand.qualityTag = b.qualityTag; cand.meta = Object.assign({}, cand.meta || {}, { urls: b.urls, urlAt: Date.now(), bili: b }); }
     track.audioUrl = pu.url; track.qualityTag = b.qualityTag; track._qualityWant = state.quality; track._resolvedAt = Date.now(); track.preview = false;
     return pu.url;
   }
@@ -5096,7 +5220,7 @@
       let nativeOk = false;
       try {
         let url = track.bili.url || track.audioUrl;
-        if (!url || !track.bili.urlAt || (Date.now() - Number(track.bili.urlAt) > 25 * 60 * 1000)) {
+        if (!url || !track.bili.urlAt || (Date.now() - Number(track.bili.urlAt) > 20 * 60 * 1000)) {
           try { url = await refreshBiliTrack(track); } catch (_) {}
         }
         if (!url) throw new Error('NO_BILI_URL');
@@ -5109,8 +5233,16 @@
           } catch (_) {}
         }
         try {
-          const blob = await biliFetchBlob(url);
-          if (!blob || blob.size < 1024) throw new Error('EMPTY_BILI_BLOB');
+          const urlList = [];
+          const pushUrl = (x) => { const u = String(x || ''); if (u && urlList.indexOf(u) < 0) urlList.push(u); };
+          pushUrl(url);
+          (track.bili.urls || []).forEach(pushUrl);
+          if (track.biliCacheUrls) track.biliCacheUrls.forEach(pushUrl);
+          let blob = null, lastErr = null;
+          for (let ui = 0; ui < urlList.length && !blob; ui++) {
+            try { blob = await biliFetchBlob(urlList[ui]); } catch (e) { lastErr = e; }
+          }
+          if (!blob || blob.size < 1024) throw (lastErr || new Error('EMPTY_BILI_BLOB'));
           const rec = await P.webDl.save(blob, { title: String(track.title || 'B站音频'), artist: String(track.artist || ''), cover: String(track.coverUrl || ''), source: 'bilibili', kind: 'audio' });
           track.biliCacheId = rec && rec.id;
           track.biliCacheAt = Date.now(); track.biliCacheSize = blob.size;
@@ -5125,10 +5257,13 @@
             track.subtitle = 'B 站音频 · 已保存到手机本地';
             schedulePersist();
             try { if (state.view === 'mine') renderMine(); } catch (_) {}
+            // V1.5.5：原生下载先落盘后轮询拿到本地文件路径，立刻可离线播放，不再等 6 秒后才回填
+            const nu = await waitNativeBiliDownload(track, 8000);
+            if (nu) { schedulePersist(); return true; }
             setTimeout(async () => {
               try {
-                const nu = await findNativeBiliDownload(track);
-                if (nu && !track._biliCachedUrl) { track._biliCachedUrl = nu; schedulePersist(); }
+                const nu2 = await findNativeBiliDownload(track);
+                if (nu2 && !track._biliCachedUrl) { track._biliCachedUrl = nu2; schedulePersist(); }
               } catch (_) {}
             }, 6000);
             if (!opts.quiet) toast('已保存到手机本地，视频下架也能听');
@@ -5154,6 +5289,15 @@
     } catch (_) {}
     return '';
   }
+  async function waitNativeBiliDownload(track, timeoutMs) {
+    const end = Date.now() + (timeoutMs || 8000);
+    while (Date.now() < end) {
+      const nu = await findNativeBiliDownload(track);
+      if (nu) { track._biliCachedUrl = nu; return nu; }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return '';
+  }
   async function hydrateBiliCache() {
     const P = window.SuiTingPlatform || {};
     let items = [];
@@ -5170,6 +5314,10 @@
       if (!t.bili) return;
       // V1.5.4：老版本可能把汽水试听候选合并进了 B 站曲目 —— 启动时纠正回纯 B 站音频
       t.source = 'bilibili'; t.sourceName = '哔哩哔哩';
+      // V1.5.5：清掉旧版占位歌词（如「纯音乐，请欣赏」），让歌词重新严格匹配
+      try {
+        if (t.lyrics && t.lyrics.length && S.lyricContentCheck && !S.lyricContentCheck(t.lyrics).ok) { t.lyrics = []; t.lyricsState = ''; }
+      } catch (_) {}
       if (Array.isArray(t.candidates) && t.candidates.some((x) => x && x.source !== 'bilibili')) {
         t.candidates = t.candidates.filter((x) => x && x.source === 'bilibili');
         t.activeCandidateIndex = 0;
@@ -5249,9 +5397,9 @@
       }
       return { mode: 'unknown_url', url };
     }
-    // 没有 http 前缀的裸链接（如 qishui.douyin.com/s/xxxx/）也认
+    // 没有 http 前缀的裸链接（如 qishui.douyin.com/s/xxxx/、b23.tv/xxxx）也认
     const bare = trimmed.match(/(?:[\w-]+\.)+(?:com|cn|tv|net|link)\/[^\s<>"'\u4e00-\u9fff]*/i);
-    if (bare && /qishui|douyin|163|y\.qq/i.test(bare[0])) return detectShareTarget('https://' + bare[0].replace(/^\/+/, '').replace(/[),.;!?]+$/, ''));
+    if (bare && (/qishui|douyin|163|y\.qq|b23\.tv|bilibili\.com/i.test(bare[0]))) return detectShareTarget('https://' + bare[0].replace(/^\/+/, '').replace(/[),.;!?]+$/, ''));
     if (lines.length === 1 && /^(?:netease|wy|qq|tx|qishui|qs)[:：](\d{4,})$/i.test(lines[0])) {
       const m = lines[0].match(/^(netease|wy|qq|tx|qishui|qs)[:：](\d{4,})$/i);
       const p = m[1].toLowerCase();
@@ -5814,6 +5962,7 @@
     el.import_confirm.disabled = true;
     try {
       let addedTotal = 0;
+      let parsedCount = 0;
       let mp4Summary = '';
       if (mp4Files.length && mp4Allowed) {
         el.import_status.textContent = '正在读取 MP4 文件…';
@@ -5830,6 +5979,7 @@
       if (raw) {
         el.import_status.textContent = '正在解析…';
         const tracks = await parseImportInput(raw, (msg) => { el.import_status.textContent = msg; });
+        parsedCount = tracks.length;
         if (!tracks.length && !addedTotal) throw new Error('没有解析到有效曲目');
         const importedIds = [];
         tracks.forEach((t) => {
@@ -5842,10 +5992,26 @@
         addedTotal += added;
         tracks.forEach((t) => { if (t && t.bili) { try { cacheBiliTrack(t, { quiet: true }).then((ok) => { if (ok) toast('B 站音频已保存到本地缓存，视频下架也能听'); }); } catch (_) {} } });
       }
-      if (!addedTotal) throw new Error('没有导入到新曲目');
       const where = targetIsFav ? '我的喜欢' : (targetPl ? targetPl.name : '歌单');
+      // V1.5.5：重复导入同一条 B 站链接时不再报「没有导入到新曲目」，而是提示已存在并刷新音频/缓存
+      if (!addedTotal) {
+        if (raw && parsedCount > 0) {
+          el.import_status.textContent = '这首歌已经在「' + where + '」中，已刷新 B 站音频';
+          toast('已在「' + where + '」中，已刷新音频');
+          if (state.pdState && el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) renderPlaylistDetail();
+          renderMine();
+          refreshLikeUI(state.currentTrackId);
+          schedulePersist();
+          setTimeout(() => {
+            if (!el.modal_import.classList.contains('hidden')) closeModal('modal-import');
+          }, 1400);
+          return;
+        }
+        throw new Error('没有导入到新曲目');
+      }
       el.import_status.textContent = '成功导入 ' + addedTotal + ' 首到「' + where + '」' + (mp4Summary ? '：' + mp4Summary : '');
       toast('已导入 ' + addedTotal + ' 首到「' + where + '」');
+      if (state.pdState && el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) renderPlaylistDetail();
       renderMine();
       refreshLikeUI(state.currentTrackId);
       schedulePersist();
@@ -6081,10 +6247,16 @@
 
   function bindEvents() {
     document.addEventListener('click', onClick);
+    if (el.confirm_ok) el.confirm_ok.addEventListener('click', () => {
+      const cb = state._confirmCb;
+      closeModal('modal-confirm');
+      if (cb) cb();
+    });
 
-    // 禁用系统长按文本选择菜单（黑条）
-    document.addEventListener('contextmenu', (e) => { e.preventDefault(); }, { capture: true });
-    document.addEventListener('selectstart', (e) => { e.preventDefault(); }, { capture: true });
+    // V1.5.5：输入框/文本域恢复文本选择与编辑（之前全局禁用导致粘贴/删除出现黑块）
+    const editableTarget = (t) => !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+    document.addEventListener('contextmenu', (e) => { if (editableTarget(e.target)) return; e.preventDefault(); }, { capture: true });
+    document.addEventListener('selectstart', (e) => { if (editableTarget(e.target)) return; e.preventDefault(); }, { capture: true });
 
     // ---- 底部导航 / 视图
     // (dock buttons handled by onClick via data-nav)
@@ -6434,11 +6606,12 @@
       if (!st || st.type !== 'pl') return;
       const pl = state.playlists.find((p) => p.id === st.id);
       if (!pl) return;
-      let ok = true;
-      try { ok = window.confirm('确定删除歌单「' + pl.name + '」？'); } catch (_) {}
-      if (!ok) return;
-      deletePlaylist(pl.id);
-      closePlaylistDetail();
+      openConfirm({
+        title: '删除歌单',
+        desc: '确定删除歌单「' + pl.name + '」？歌单里的歌曲不会从「我的喜欢」中删除。',
+        confirmText: '删除歌单',
+        onConfirm: function () { deletePlaylist(pl.id); closePlaylistDetail(); }
+      });
     });
     el.pd_more.addEventListener('click', () => {
       const st = state.pdState;
@@ -6459,11 +6632,12 @@
       if (!st || st.type !== 'pl') return;
       const pl = state.playlists.find((p) => p.id === st.id);
       if (!pl) return;
-      let ok = true;
-      try { ok = window.confirm('确定删除歌单「' + pl.name + '」？'); } catch (_) {}
-      if (!ok) return;
-      deletePlaylist(pl.id);
-      closePlaylistDetail();
+      openConfirm({
+        title: '删除歌单',
+        desc: '确定删除歌单「' + pl.name + '」？歌单里的歌曲不会从「我的喜欢」中删除。',
+        confirmText: '删除歌单',
+        onConfirm: function () { deletePlaylist(pl.id); closePlaylistDetail(); }
+      });
     });
 
     // ---- V1.0.9：歌单详情（分享 / 搜索 / 排序 / 倒序播放 / 批量管理）
