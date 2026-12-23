@@ -746,15 +746,6 @@ html { background: #000; }
   height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
   background: rgba(255, 45, 111, .85); color: #fff;
 }
-.fc-rotate-btn {
-  position: absolute; right: 12px; top: calc(var(--safe-t) + 64px); z-index: 6;
-  display: flex; align-items: center; gap: 5px;
-  height: 34px; padding: 0 12px; border-radius: 999px;
-  background: rgba(16, 16, 24, .6); border: 1px solid rgba(255, 255, 255, .14);
-  color: #fff; font-size: 12px; font-weight: 600;
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-}
-.fc-rotate-btn:active { transform: scale(.94); }
 .fc-video-play {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
   width: 64px; height: 64px; border-radius: 50%;
@@ -763,29 +754,6 @@ html { background: #000; }
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .fc-video-play.hidden { display: none !important; }
-
-/* —— 横屏播放：整体旋转 90° + 旋转动画 —— */
-.feed-stage.landscape {
-  position: fixed !important; inset: auto !important;
-  left: 100vw; top: 0;
-  width: 100vh; height: 100vw;
-  transform-origin: 0 0;
-  transform: rotate(90deg);
-  z-index: 70; background: #000;
-}
-.feed-stage.rot-in { animation: stageRotIn .42s cubic-bezier(.22, .61, .36, 1) both; }
-@keyframes stageRotIn {
-  from { transform: rotate(0deg) scale(.94); opacity: .55; }
-  to { transform: rotate(90deg) scale(1); opacity: 1; }
-}
-.feed-stage.rot-out { animation: stageRotOut .34s cubic-bezier(.22, .61, .36, 1) both; }
-@keyframes stageRotOut {
-  from { transform: rotate(90deg) scale(1); opacity: 1; }
-  to { transform: rotate(0deg) scale(.94); opacity: .55; }
-}
-.feed-stage.landscape .fc-rotate-btn { top: calc(var(--safe-t) + 12px); }
-.feed-stage.landscape .fc-video-info { bottom: calc(var(--safe-b) + 48px); }
-body.landscape-lock .dock, body.landscape-lock .mini-player { display: none !important; }
 
 
 /* ==========================================================================
@@ -810,7 +778,7 @@ body.landscape-lock .dock, body.landscape-lock .mini-player { display: none !imp
   border-color: transparent;
   box-shadow: 0 6px 24px rgba(255, 45, 111, .45);
 }
-body.landscape-lock .feed-play-btn { display: none !important; }
+
 
 
 /* ==========================================================================
@@ -897,32 +865,10 @@ body.has-app-bg .like-card {
 }
 .comment-imgs.one .comment-img { height: 168px; }
 
-/* —— 汽水视频：旋转图标固定在右下角（点播放绝不自动横屏，只能点它手动转）—— */
-.fc-rotate-btn {
-  top: auto; right: 14px; bottom: calc(var(--dock-h) + var(--safe-b) + 62px);
-  width: 46px; height: 46px; padding: 0; border-radius: 50%;
-  flex-direction: column; gap: 0; justify-content: center;
-}
-.fc-rotate-btn span { font-size: 9.5px; line-height: 1.1; font-weight: 700; }
+/* —— 汽水视频（V1.1.5 起仅竖屏播放，已移除横屏旋转按钮）—— */
 .fc-side { bottom: calc(var(--dock-h) + var(--safe-b) + 128px); }
 .feed-card.is-video .fc-video-info { bottom: calc(var(--dock-h) + var(--safe-b) + 132px); }
-.feed-stage.landscape .fc-rotate-btn { top: calc(var(--safe-t) + 12px); bottom: auto; right: 14px; }
 
-/* —— 横屏播放修正：inset:auto !important 会把 left 也压成 auto → 舞台跑到屏幕外（黑屏）。
-   这里用 !important 明确指定物理位置：舞台左上角放在 100vw 处再顺时针转 90°，正好铺满当前竖屏视口。 —— */
-.feed-stage.landscape {
-  position: fixed !important;
-  top: 0 !important; left: 100vw !important; right: auto !important; bottom: auto !important;
-  width: 100vh; height: 100vw;
-  transform-origin: 0 0;
-  transform: rotate(90deg);
-}
-/* 横屏时隐藏不属于舞台的浮层（顶部模式选择/加载层/点击播放），横屏画面干净 */
-body.landscape-lock .feed-top,
-body.landscape-lock .feed-tap-play,
-body.landscape-lock #feed-loading { display: none !important; }
-/* 横屏时旋转按钮回到「视觉上的右下角」（旋转坐标系里的 top-right） */
-.feed-stage.landscape .fc-rotate-btn { top: calc(var(--safe-t) + 12px); bottom: auto; right: 14px; }
 /* 弹层选项都是 <button>，UA 默认 text-align:center → 统一左对齐（标题和副标题才能成对齐的两行） */
 .sheet-option { text-align: left; }
 
@@ -947,7 +893,7 @@ body.landscape-lock #feed-loading { display: none !important; }
   transition: transform .12s;
 }
 .feed-side-act:active { transform: scale(.9); }
-body.landscape-lock .feed-play-row { display: none !important; }
+
 
 /* —— 右侧操作列：不想听下加「设铃声」+「⋮」 —— */
 .fc-side { gap: 15px; }
@@ -1095,13 +1041,7 @@ body.landscape-lock .feed-play-row { display: none !important; }
 .imp-opt:active { background: rgba(255, 255, 255, .12); }
 .imp-opt.active { background: #ff2d6f; color: #fff; }
 
-/* V1.0.8 横屏修复：右侧列加了「设铃声 / ⋮」后整体变高，横屏舞台高只有 100vw，
-   原 bottom 会把整列顶出舞台并与右上角旋转键重叠。横屏时收紧尺寸并贴右下，避免重叠。 */
-body.landscape-lock .fc-side { bottom: calc(var(--safe-b) + 66px); gap: 8px; }
-body.landscape-lock .fc-side-btn { gap: 3px; font-size: 10px; }
-body.landscape-lock .fc-side-btn .bubble { width: 40px; height: 40px; }
-body.landscape-lock .fc-side-ring { height: 26px; padding: 0 9px; font-size: 10.5px; }
-body.landscape-lock .fc-side-more { width: 26px; height: 26px; }
+
 
 
 /* ==========================================================================
@@ -1431,7 +1371,7 @@ body.st-web #settings-check-update { display: none !important; }
   .fc-video-info { left: 48px; right: 120px; bottom: 150px; max-width: min(760px, calc(100% - 180px)); padding: 14px 18px; border-radius: 16px; background: linear-gradient(180deg, rgba(0,0,0,.22), rgba(0,0,0,.5)); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
   .fc-video-info .fc-title { font-size: 22px; line-height: 1.35; }
   .fc-video-info .fc-artist { font-size: 13px; color: rgba(255,255,255,.75); }
-  .fc-rotate-btn { right: 36px; bottom: 116px; }
+  
   .feed-tap-play:hover { background: rgba(255, 45, 111, .82); }
 
   /* —— 搜索：宽屏单列结果，不再挤在手机窄栏 —— */

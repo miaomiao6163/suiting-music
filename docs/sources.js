@@ -200,6 +200,156 @@
     const first = String(artist || '').split(/[\/,&、，xX×]|feat\.?/i)[0] || artist;
     return foldText(first);
   }
+  // V1.1.5：严格同曲校验（参考 Apache-2.0 LX Music 的 versionChars / ±5s / 歌手归一化思路）
+  // 目标：宁可继续播放试听，也绝不拿翻唱、伴奏、Live、DJ/Remix、变速版或无关歌顶替。
+  const VERSION_GROUPS = {
+    instrumental: ['instrumental', 'inst', 'karaoke', 'backing track', 'minus one', 'minus vocal', 'no vocal', 'off vocal', 'vocal removed', '伴奏', '伴唱', '卡拉ok', '纯音乐', '无人声', '去人声', '消音', 'オフボーカル', 'インスト', '반주', '노래방'],
+    live: ['live', 'concert', 'tour', 'festival', 'stage', 'session', '现场', '演唱会', '巡演', '音乐会', 'ライブ', '공연', '라이브'],
+    cover: ['cover', 'tribute', 'rendition', 'remake', '翻唱', '致敬', '改编', 'カバー', '커버'],
+    remix: ['remix', 'mix', 'club', 'dance', 'extended', 'house', 'edm', 'dj', 'dub', 'trap', '混音', '重混', '电音', 'リミックス', '리믹스'],
+    acoustic: ['acoustic', 'unplugged', 'stripped', '原声', '不插电', 'アコースティック', '어쿠스틱'],
+    demo: ['demo', '小样', '试听', 'デモ', '데모'],
+    speed: ['slowed', 'slowed reverb', 'sped up', 'speed up', 'nightcore', '慢速', '加速', '变速', 'ナイトコア'],
+    medley: ['medley', 'mashup', '串烧', '联唱', '组曲', '片段', '剪辑版', 'cut', 'snippet', 'teaser'],
+    special: ['piano', 'guitar', 'orchestra', 'symphony', 'violin', '钢琴', '吉他', '管弦乐', '小提琴', 'ピアノ', 'ギター', '피아노', '기타']
+  };
+  const VERSION_GROUP_NAMES = Object.keys(VERSION_GROUPS);
+  const _versionTokenReCache = {};
+  function _escapeRe(s) {
+    return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function _versionTokenRe(tok) {
+    if (_versionTokenReCache[tok]) return _versionTokenReCache[tok];
+    // 英文/数字 token 必须处在词边界，避免 "Alive" 被当成 "Live"；中文/日文/韩文直接包含匹配
+    const isWordToken = /^[\x00-\x7f]+$/.test(tok) && /[a-z0-9]/i.test(tok);
+    const re = isWordToken
+      ? new RegExp('(^|[^a-z0-9])' + _escapeRe(tok).replace(/\s+/g, '\\s+') + '($|[^a-z0-9])', 'i')
+      : null;
+    _versionTokenReCache[tok] = re;
+    return re;
+  }
+  function versionGroupsOf(str) {
+    const text = String(str || '').toLowerCase();
+    const out = [];
+    for (let i = 0; i < VERSION_GROUP_NAMES.length; i++) {
+      const group = VERSION_GROUP_NAMES[i];
+      const tokens = VERSION_GROUPS[group];
+      for (let j = 0; j < tokens.length; j++) {
+        const tok = tokens[j];
+        const re = _versionTokenRe(tok);
+        const hit = re ? re.test(text) : text.indexOf(tok) >= 0;
+        if (hit) { out.push(group); break; }
+      }
+    }
+    return out;
+  }
+  function versionSignatureOf(str) {
+    return versionGroupsOf(str).sort().join(',');
+  }
+  function stripVersionTokens(str) {
+    let out = String(str || '').toLowerCase();
+    for (let i = 0; i < VERSION_GROUP_NAMES.length; i++) {
+      const tokens = VERSION_GROUPS[VERSION_GROUP_NAMES[i]];
+      for (let j = 0; j < tokens.length; j++) {
+        const tok = tokens[j];
+        const re = _versionTokenRe(tok);
+        if (re) out = out.replace(new RegExp(re.source, 'gi'), '$1 $2');
+        else out = out.split(tok).join(' ');
+      }
+    }
+    return out;
+  }
+  function stripFeatFromTitle(str) {
+    return String(str || '')
+      .replace(/[\(（\[【]\s*(?:feat\.?|ft\.?|featuring|with)\s+[^\)）\]】]*[\)）\]】]/ig, ' ')
+      .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/i, ' ');
+  }
+  function baseTitleKey(str) {
+    const cleaned = stripVersionTokens(stripFeatFromTitle(String(str || '')));
+    return foldText(cleaned);
+  }
+  function numberSignature(str) {
+    const m = String(str || '').match(/\d+/g);
+    return m ? m.join(',') : '';
+  }
+  function artistNamesOf(artist) {
+    const raw = String(artist || '').trim();
+    if (!raw) return [];
+    const parts = raw
+      .replace(/[\(（\[【][^\)）\]】]*[\)）\]】]/g, ' ')
+      .split(/\s+(?:feat\.?|ft\.?|featuring|with)\s+|\s*[\/、,&，;；|]\s*|\s+[xX×]\s+/i);
+    const out = [];
+    parts.forEach((p) => {
+      const k = foldText(p);
+      if (!k) return;
+      if (/^(未知歌手|未知|unknown|unknownartist|variousartists|群星|佚名)$/.test(k)) return;
+      if (out.indexOf(k) < 0) out.push(k);
+    });
+    return out;
+  }
+  function canonicalArtistKey(artist) {
+    return artistNamesOf(artist).slice().sort().join('|');
+  }
+  function artistMatchResult(targetArtist, candArtist) {
+    const a = artistNamesOf(targetArtist);
+    const b = artistNamesOf(candArtist);
+    if (!a.length) return { ok: true, score: 0, known: false, exact: false };
+    if (!b.length) return { ok: false, reason: 'artist_unknown' };
+    const inter = a.filter((x) => b.indexOf(x) >= 0);
+    if (!inter.length) return { ok: false, reason: 'artist_mismatch' };
+    const exact = a.length === b.length && inter.length === a.length;
+    return { ok: true, score: exact ? 55 : 30, known: true, exact };
+  }
+  function durationSec(v) {
+    let n = Number(v) || 0;
+    if (n > 10000) n = n / 1000;
+    return Math.round(n);
+  }
+  function titleMatchResult(targetTitle, candTitle) {
+    const a = baseTitleKey(targetTitle);
+    const b = baseTitleKey(candTitle);
+    if (!a || !b) return { ok: false, reason: 'title_empty' };
+    if (numberSignature(a) !== numberSignature(b)) return { ok: false, reason: 'title_number_mismatch' };
+    if (a === b) return { ok: true, score: 100, exact: true };
+    const short = a.length <= b.length ? a : b;
+    const long = a.length <= b.length ? b : a;
+    if (short.length < 2 || long.length === 0) return { ok: false, reason: 'title_mismatch' };
+    if (long.indexOf(short) < 0) return { ok: false, reason: 'title_mismatch' };
+    if (short.length / long.length < 0.65) return { ok: false, reason: 'title_too_short' };
+    return { ok: true, score: 68, exact: false };
+  }
+  function matchSameTrack(track, cand) {
+    if (!track || !cand || !cand.title) return { ok: false, reason: 'empty', score: -1 };
+    const targetSig = versionSignatureOf([track.title, track.album || track.subtitle || ''].join(' '));
+    const candSig = versionSignatureOf([cand.title, cand.album || ''].join(' '));
+    if (targetSig !== candSig) return { ok: false, reason: 'version_mismatch', score: -1, targetVersion: targetSig, candVersion: candSig };
+    const tm = titleMatchResult(track.title, cand.title);
+    if (!tm.ok) return { ok: false, reason: tm.reason, score: -1 };
+    const am = artistMatchResult(track.artist, cand.artist);
+    if (!am.ok) return { ok: false, reason: am.reason, score: -1 };
+    // 目标歌手未知时只允许歌名完全一致，避免模糊命中
+    if (!am.known && !tm.exact) return { ok: false, reason: 'artist_unknown_title_fuzzy', score: -1 };
+    const td = durationSec(track.duration);
+    const cd = durationSec(cand.duration);
+    let durationScore = 0;
+    let durationDiff = 0;
+    if (td > 0 && cd > 0) {
+      durationDiff = Math.abs(td - cd);
+      if (durationDiff > 5) return { ok: false, reason: 'duration_mismatch', score: -1, diff: durationDiff };
+      durationScore = durationDiff <= 1 ? 35 : (durationDiff <= 3 ? 25 : 15);
+    }
+    let albumScore = 0;
+    const ta = foldText(track.album || track.subtitle || '');
+    const ca = foldText(cand.album || '');
+    if (ta && ca && ta === ca) albumScore = 10;
+    return {
+      ok: true,
+      score: tm.score + am.score + durationScore + albumScore,
+      exactTitle: tm.exact,
+      exactArtist: am.exact,
+      durationDiff: durationDiff
+    };
+  }
   function trackId(title, artist) {
     return 'm:' + foldText(title) + ':' + (primaryArtistKey(artist) || 'any');
   }
@@ -1459,14 +1609,15 @@
 
     for (const c of ordered) {
       const tKey = foldText(c.title);
-      const aKey = primaryArtistKey(c.artist);
+      const aKey = canonicalArtistKey(c.artist) || primaryArtistKey(c.artist);
+      const vKey = versionSignatureOf([c.title, c.album || ''].join(' '));
       if (!tKey) continue;
-      let group = keyMap.get(tKey + '|' + aKey);
+      let group = keyMap.get(tKey + '|' + aKey + '|' + vKey);
       if (!group) {
         group = mergedList.find(g => {
-          if (g._tKey !== tKey) return false;
-          if (!aKey || !g._aKey) return true;
-          return g._aKey.includes(aKey) || aKey.includes(g._aKey);
+          if (g._tKey !== tKey || g._vKey !== vKey) return false;
+          const am = artistMatchResult(g.artist, c.artist);
+          return am.ok;
         });
       }
       if (!group) {
@@ -1474,6 +1625,7 @@
           id: trackId(c.title, c.artist),
           _tKey: tKey,
           _aKey: aKey,
+          _vKey: vKey,
           title: c.title,
           artist: c.artist,
           subtitle: c.album || '',
@@ -1489,7 +1641,7 @@
           preview: false
         };
         mergedList.push(group);
-        keyMap.set(tKey + '|' + aKey, group);
+        keyMap.set(tKey + '|' + aKey + '|' + vKey, group);
       } else {
         if (!group.candidates.some(x => x.source === c.source)) group.candidates.push(c);
         if (!group.coverUrl && c.coverUrl) group.coverUrl = c.coverUrl;
@@ -1756,33 +1908,48 @@
     if (!srcList.length) return out;
     const artist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
     const hasArtist = !!artist && artist !== '未知歌手';
-    const tKey = foldText(track.title);
-    const aKey = hasArtist ? primaryArtistKey(artist) : '';
+    const rawTitle = String(track.title || '').trim();
+    if (!rawTitle) return out;
+    const baseTitle = stripVersionTokens(stripFeatFromTitle(rawTitle)).replace(/\s+/g, ' ').trim();
+    const titleQueries = [rawTitle];
+    if (baseTitle && foldText(baseTitle) !== foldText(rawTitle)) titleQueries.push(baseTitle);
+    const querySet = new Set();
     const queries = [];
-    if (hasArtist) queries.push((track.title + ' ' + artist).trim());
-    queries.push(String(track.title || '').trim());
+    const addQuery = (q) => {
+      q = String(q || '').replace(/\s+/g, ' ').trim();
+      const k = q.toLowerCase();
+      if (!q || querySet.has(k)) return;
+      querySet.add(k);
+      queries.push(q);
+    };
+    if (hasArtist) {
+      titleQueries.forEach(t => addQuery(t + ' ' + artist));
+      addQuery(rawTitle + ' ' + track.artist);
+    }
+    titleQueries.forEach(t => addQuery(t));
     const tasks = [];
     srcList.forEach(src => {
-      queries.forEach((q, qi) => {
-        if (!q) return;
-        tasks.push(searchSource(src, q, qi === 0 ? 6 : 4).catch(() => []));
+      queries.slice(0, 4).forEach((q, qi) => {
+        tasks.push(searchSource(src, q, qi < 2 ? 8 : 5).catch(() => []));
       });
     });
     const results = await Promise.all(tasks);
+    const matched = [];
     results.flat().forEach(c => {
       if (!c || !c.title) return;
-      if (foldText(c.title) !== tKey) return;
-      if (hasArtist && c.artist && c.artist !== '未知歌手') {
-        const ca = primaryArtistKey(c.artist);
-        if (ca && aKey && !ca.includes(aKey) && !aKey.includes(ca)) return;
-      }
+      const m = matchSameTrack(track, c);
+      if (!m.ok) return;
       if (c.sourceId) {
         const k = c.source + ':' + c.sourceId;
         if (seen.has(k)) return;
         seen.add(k);
       }
-      out.push(c);
+      matched.push({ c, m });
     });
+    matched.sort((a, b) => (b.m.score - a.m.score)
+      || (SOURCE_ORDER.indexOf(a.c.source) - SOURCE_ORDER.indexOf(b.c.source))
+      || ((a.m.durationDiff || 0) - (b.m.durationDiff || 0)));
+    matched.forEach(x => out.push(x.c));
     return out.slice(0, limit || 12);
   }
 
@@ -1903,6 +2070,7 @@
   return {
     SOURCE_ORDER, SOURCE_LABELS, SOURCE_SHORT, QUALITY_ORDER, QUALITY_LABELS,
     foldText, primaryArtistKey, trackId, toHttps, parseLrc, alignTranslation,
+    matchSameTrack, versionSignatureOf, canonicalArtistKey, baseTitleKey,
     searchQishui, searchQishuiOpen, searchNetease, searchQQ, searchKuwo, searchKugou,
     searchSource, searchAllMerged, dedupeAndMerge,
     resolveCandidate, resolveQishui, resolveNetease, resolveQQ, resolveKuwo, resolveKugou,

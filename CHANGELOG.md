@@ -1,5 +1,31 @@
 # 更新日志
 
+## V1.1.5 — 2026-12-23
+
+（versionCode 10105）
+
+**方案 A：严格同曲多源补全（参考 GitHub 开源 LX Music，Apache-2.0）**
+- 借鉴 LX Music `findMusic` 的同曲匹配规则：版本特征一致性（伴奏/纯音乐、Live/现场、翻唱、Remix/DJ、不插电、Demo、变速、串烧/片段、特殊乐器版）、时长 ±5 秒、歌手分隔符拆分排序归一化、歌名/歌手/时长分级打分
+- 播放前先做严格同曲校验：版本特征不一致直接拒绝；歌名必须一致或包含（短标题占比 ≥65%，数字编号必须一致）；歌手必须至少有一个归一化名字完全匹配；双方时长已知时差 >5 秒拒绝
+- 试听识别同时看接口 `preview` 标记与解析出的实际流时长（比原曲短 8 秒以上按试听处理），避免把 30/60 秒试听误当完整版
+- 只在严格同曲候选中按匹配分排序补完整版；找不到严格匹配时保留原试听，不用翻唱、伴奏、Live、DJ、串烧或无关歌顶替
+- 搜索结果归并也会区分 Live/翻唱/伴奏等版本，不再把不同版本合到同一首歌
+
+**移除横屏播放，只允许竖屏**
+- 删除汽水视频卡片的「横屏/竖屏」旋转按钮、`setFeedLandscape` 旋转舞台逻辑、`landscape-lock` 与旋转动画样式
+- 汽水视频音乐仅按竖屏播放；安卓 Manifest 固定 `screenOrientation=portrait`，网页 PWA `orientation=portrait`
+- 保留电脑端网页宽屏布局适配，不影响电脑浏览器使用
+
+**安卓启动稳定性**
+- 原生 `MainActivity` 使用 V1.0.16 已验证稳定版本原样（零改动），移除 V1.1.4 新加的 try/catch 与权限请求改动；保留下载完成广播 `ApkDownloadReceiver.setFilterById([J)` 修复
+- 仅保留 `classes.dex`~`classes4.dex`，无 V1.0.18 的 classes5/FastDownloadService/DATA_SYNC 权限
+
+**校验**
+- APK：`随听音乐_V1.1.5.apk`（6,783,349 字节，sha256 `da42153d9bbb28c3d39ada52469fa6336f1cd1fd6556c36575d70033deb1ac40`）
+- Manifest：versionCode 10105 / versionName 1.1.5 / MainActivity `screenOrientation=1`
+- 前端静态检查：无 `fc-rotate-btn` / `data-feed-rotate` / `setFeedLandscape` 残留；Playwright 本地启动无 JS 报错，版本 V1.1.5，旋转按钮数量 0
+- 同曲匹配单测通过：同曲、时长接近通过；翻唱、Live、伴奏、DJ、时长不符、歌手不符全部拒绝
+
 ## V1.1.4 — 2026-12-23
 
 （versionCode 10104）

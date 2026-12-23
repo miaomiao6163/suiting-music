@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.1.4 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新）
+   随听音乐 V1.1.5 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.1.4';
-  const APP_VERSION_CODE = 10104;
+  const APP_VERSION = '1.1.5';
+  const APP_VERSION_CODE = 10105;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -825,6 +825,12 @@
     const order = track.candidates.map((c, i) => ({ c, i }))
       .sort((a, b) => (S.SOURCE_ORDER.indexOf(a.c.source) - S.SOURCE_ORDER.indexOf(b.c.source)) || (a.i - b.i));
     let previewFallback = null;
+    const sameTrack = (cand) => {
+      if (!cand) return false;
+      if (typeof S.matchSameTrack !== 'function') return true;
+      const m = S.matchSameTrack(track, cand);
+      return !!(m && m.ok);
+    };
     const tryOne = async (cand) => {
       if (!cand || cand._bad) return null;
       const rc = cand._resolved;
@@ -835,6 +841,7 @@
     };
     const consider = async (cand, r) => {
       if (!r || !r.url) return null;
+      if (!sameTrack(cand)) return null;
       if (isDeadUrl(r.url)) { cand._bad = true; return null; }
       // 播放前先体检直链：明确坏链（4xx/5xx / 返回网页）直接淘汰换下一条；网络抖动（null）放行给播放器试
       // V1.0.11：网页版跳过前置 HEAD 体检，直接交给 audio 播放（失败由 error 事件自动换源），首曲出声更快
@@ -849,24 +856,29 @@
         if (cand._resolved) cand._resolved = null;
         return null;
       }
-      if (r.preview) { if (!previewFallback) previewFallback = { cand, r }; return null; }
+      // 试听识别：接口标记 preview，或解析出的实际时长明显短于原曲（避免把 30/60 秒试听当完整版）
+      const td = Number(track.duration) || 0;
+      const rd = Number(r.duration) || 0;
+      const streamPreview = !!r.preview || (td > 0 && rd > 0 && Math.abs(td - rd) > 8);
+      if (streamPreview) { if (!previewFallback) previewFallback = { cand, r }; return null; }
       return applyResolution(track, cand, r);
     };
     for (let k = 0; k < order.length; k++) {
       if (token !== playToken) return null;
+      if (!sameTrack(order[k].c)) continue;
       const r = await tryOne(order[k].c);
       if (token !== playToken) return null;
       const ok = await consider(order[k].c, r);
       if (token !== playToken) return null;
       if (ok) return ok;
     }
-    // 候选源都失败 → 跨源 / 同源扩展同曲（允许同源不同 sourceId，原候选坏了就换一条）
+    // 候选源都失败 → 跨源 / 同源扩展同曲（严格同曲过滤，不允许翻唱/伴奏/Live/DJ 混入）
     try {
       const added = await S.expandCandidates(track);
       if (token !== playToken) return null;
       for (let k = 0; k < added.length; k++) {
         const c = added[k];
-        if (!c) continue;
+        if (!c || !sameTrack(c)) continue;
         if (track.candidates.some((x) => x.source === c.source && String(x.sourceId) === String(c.sourceId))) continue;
         track.candidates.push(c);
         const r = await tryOne(c);
@@ -1196,10 +1208,9 @@
   }
 
   // =========================================================================
-  // 7.5 汽水视频（随听里刷出的视频音乐 + 横屏播放 + 旋转动画）
+  // 7.5 汽水视频（随听里刷出的视频音乐 · 仅竖屏播放）
   // =========================================================================
   let feedVideoEl = null;
-  let landscapeOn = false;
 
   function destroyFeedVideo() {
     if (feedVideoEl) {
@@ -1215,7 +1226,7 @@
   }
   function setupFeedVideo(track) {
     destroyFeedVideo();
-    if (!track || !track.isVideo) { if (landscapeOn) setFeedLandscape(false); return; }
+    if (!track || !track.isVideo) return;
     const holder = el.feed_track && el.feed_track.querySelector('.feed-card[data-active="1"]');
     const v = holder && holder.querySelector('video.fc-video');
     if (!v) return;
@@ -1249,29 +1260,7 @@
       if (p && p.catch) p.catch(() => { state.isPlaying = false; updateTransportUI(); syncFeedVideoOverlay(); });
     } catch (_) {}
   }
-  function setFeedLandscape(on) {
-    on = !!on;
-    if (landscapeOn === on) return;
-    landscapeOn = on;
-    const stage = el.feed_stage;
-    if (!stage) return;
-    stage.classList.remove('rot-in', 'rot-out');
-    if (on) {
-      stage.classList.add('landscape');
-      document.body.classList.add('landscape-lock');
-      void stage.offsetWidth;
-      stage.classList.add('rot-in');
-      setTimeout(() => { stage.classList.remove('rot-in'); }, 460);
-    } else {
-      stage.classList.add('rot-out');
-      document.body.classList.remove('landscape-lock');
-      setTimeout(() => { stage.classList.remove('landscape', 'rot-out'); }, 320);
-    }
-    const rb = stage.querySelector('.fc-rotate-btn span');
-    if (rb) rb.textContent = on ? '竖屏' : '横屏';
-  }
-  // V1.0.7：已删除「点播放自动横屏 / 随手机姿态自动横屏」逻辑。
-  // 横屏只能由视频卡右下角的旋转按钮手动触发。
+  // V1.1.5：已彻底移除横屏播放 / 旋转舞台功能，视频音乐统一只按竖屏显示。
 
   // =========================================================================
   // 7. 歌词
@@ -1947,9 +1936,6 @@
           '<span class="bubble">' + ICONS.dislike + '</span><span>不想听</span></button>' +
         feedSideExtraHTML(track) +
       '</div>' +
-      '<button type="button" class="fc-rotate-btn" data-feed-rotate="1">' +
-        '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>' +
-        '<span>' + (landscapeOn ? '竖屏' : '横屏') + '</span></button>' +
       '<div class="fc-seek">' +
         '<div class="fc-seek-track"><div class="fc-seek-fill"></div></div>' +
         '<div class="fc-seek-thumb"></div>' +
@@ -3354,9 +3340,9 @@
   // V1.1.4：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
   // 优先使用 WebP 高清图（1080×1920），旧浏览器回退 JPEG；三张在启动时一起预编码解码，切换时直接出图不闪不糊
   const BG_PRESET_URLS = {
-    red: { webp: 'bg/red.webp?v=134', jpg: 'bg/red.jpg?v=120' },
-    miku: { webp: 'bg/miku.webp?v=134', jpg: 'bg/miku.jpg?v=120' },
-    star: { webp: 'bg/star.webp?v=134', jpg: 'bg/star.jpg?v=120' }
+    red: { webp: 'bg/red.webp?v=135', jpg: 'bg/red.jpg?v=120' },
+    miku: { webp: 'bg/miku.webp?v=135', jpg: 'bg/miku.jpg?v=120' },
+    star: { webp: 'bg/star.webp?v=135', jpg: 'bg/star.jpg?v=120' }
   };
   const BG_PRESET_NAMES = { red: '绯红（默认）', miku: '初音未来', star: '星空', system: '系统默认' };
   let _bgWebpSupport = null;
@@ -5230,8 +5216,6 @@
         openMoreSheet();
         return;
       }
-      const rotBtn = e.target.closest('[data-feed-rotate]');
-      if (rotBtn) { setFeedLandscape(!landscapeOn); return; }
       const vplay = e.target.closest('[data-feed-vplay]');
       if (vplay) { togglePlay(); return; }
       if (e.target.closest('.fc-seek')) return;
