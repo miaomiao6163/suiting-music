@@ -4939,30 +4939,49 @@
     if (!P.webDl || !P.webDl.save) return false;
     if (track._biliCaching) return track._biliCaching;
     track._biliCaching = (async () => {
+      let nativeOk = false;
       try {
         let url = track.bili.url || track.audioUrl;
         if (!url || !track.bili.urlAt || (Date.now() - Number(track.bili.urlAt) > 25 * 60 * 1000)) {
           try { url = await refreshBiliTrack(track); } catch (_) {}
         }
         if (!url) throw new Error('NO_BILI_URL');
-        const blob = await biliFetchBlob(url);
-        if (!blob || blob.size < 1024) throw new Error('EMPTY_BILI_BLOB');
-        const rec = await P.webDl.save(blob, { title: String(track.title || 'B站音频'), artist: String(track.artist || ''), cover: String(track.coverUrl || ''), source: 'bilibili', kind: 'audio' });
-        track.biliCacheId = rec && rec.id;
-        track.biliCacheAt = Date.now(); track.biliCacheSize = blob.size;
-        try { track._biliCachedUrl = URL.createObjectURL(blob); } catch (_) {}
-        track.subtitle = 'B 站音频 · 已存本地缓存';
+        // 安卓：先交给原生 DownloadManager 落盘到手机本地，作为 IndexedDB 缓存失败时的兜底
         if (window.AndroidNative && typeof window.AndroidNative.download === 'function' && !track.biliNativeSaved) {
           try {
             const meta = JSON.stringify({ title: String(track.title || 'B站音频'), artist: String(track.artist || ''), cover: String(track.coverUrl || ''), source: 'bilibili', kind: 'audio' });
             const r = String(window.AndroidNative.download(String(url), String((track.title || 'B站音频') + (track.artist ? ' - ' + track.artist : '')), 'https://www.bilibili.com/', meta) || '');
-            if (r.indexOf('ok') === 0) track.biliNativeSaved = true;
+            if (r.indexOf('ok') === 0) { track.biliNativeSaved = true; nativeOk = true; }
           } catch (_) {}
         }
-        schedulePersist();
-        try { if (state.view === 'mine') renderMine(); } catch (_) {}
-        if (!opts.quiet) toast('已下载并保存到本地缓存，视频下架也能听');
-        return true;
+        try {
+          const blob = await biliFetchBlob(url);
+          if (!blob || blob.size < 1024) throw new Error('EMPTY_BILI_BLOB');
+          const rec = await P.webDl.save(blob, { title: String(track.title || 'B站音频'), artist: String(track.artist || ''), cover: String(track.coverUrl || ''), source: 'bilibili', kind: 'audio' });
+          track.biliCacheId = rec && rec.id;
+          track.biliCacheAt = Date.now(); track.biliCacheSize = blob.size;
+          try { track._biliCachedUrl = URL.createObjectURL(blob); } catch (_) {}
+          track.subtitle = 'B 站音频 · 已存本地缓存';
+          schedulePersist();
+          try { if (state.view === 'mine') renderMine(); } catch (_) {}
+          if (!opts.quiet) toast('已下载并保存到本地缓存，视频下架也能听');
+          return true;
+        } catch (blobErr) {
+          if (nativeOk) {
+            track.subtitle = 'B 站音频 · 已保存到手机本地';
+            schedulePersist();
+            try { if (state.view === 'mine') renderMine(); } catch (_) {}
+            setTimeout(async () => {
+              try {
+                const nu = await findNativeBiliDownload(track);
+                if (nu && !track._biliCachedUrl) { track._biliCachedUrl = nu; schedulePersist(); }
+              } catch (_) {}
+            }, 6000);
+            if (!opts.quiet) toast('已保存到手机本地，视频下架也能听');
+            return true;
+          }
+          throw blobErr;
+        }
       } catch (e) {
         if (!opts.quiet) toast('音频已加入，本地缓存会自动重试');
         return false;
@@ -4970,20 +4989,32 @@
     })();
     return track._biliCaching;
   }
+  async function findNativeBiliDownload(track) {
+    try {
+      if (!(window.AndroidNative && typeof window.AndroidNative.listDownloads === 'function')) return '';
+      const raw = window.AndroidNative.listDownloads();
+      const arr = JSON.parse(String(raw || '[]'));
+      if (!Array.isArray(arr)) return '';
+      const hit = arr.find((x) => x && x.ready && String(x.title || '') === String(track.title || '') && (!x.artist || String(x.artist) === String(track.artist || '')));
+      if (hit && hit.path) return localFileUrl(hit.path);
+    } catch (_) {}
+    return '';
+  }
   async function hydrateBiliCache() {
     const P = window.SuiTingPlatform || {};
-    if (!P.webDl || !P.webDl.list) return;
     let items = [];
-    try { items = await P.webDl.list(); } catch (_) { return; }
-    if (!Array.isArray(items) || !items.length) return;
+    if (P.webDl && P.webDl.list) { try { items = await P.webDl.list(); } catch (_) { items = []; } }
+    if (!Array.isArray(items)) items = [];
     const byId = {};
     items.forEach((it) => { const id = String(it.path || '').replace(/^web:/, ''); if (id) byId[id] = it; });
+    const biliTracks = [];
     Object.keys(state.remote || {}).forEach((id) => {
       const t = state.remote[id];
       if (!t || t.isLocal) return;
       const c = (t.candidates || []).find((x) => x.source === 'bilibili' && x.meta && x.meta.bili);
       if (c && (!t.bili)) t.bili = c.meta.bili;
       if (!t.bili) return;
+      biliTracks.push(t);
       let rec = t.biliCacheId ? byId[String(t.biliCacheId)] : null;
       if (!rec) {
         rec = items.find((it) => it.source === 'bilibili' && it.title === t.title && (it.artist || '') === (t.artist || ''));
@@ -4991,9 +5022,17 @@
       }
       if (rec && rec.blobUrl) {
         t._biliCachedUrl = rec.blobUrl;
-        if (!t.subtitle || /^B 站|^哔哩/.test(t.subtitle)) t.subtitle = 'B 站音频 · 已存本地缓存';
+        if (t.subtitle !== 'B 站音频 · 已存本地缓存') t.subtitle = 'B 站音频 · 已存本地缓存';
       }
     });
+    if (biliTracks.length && window.AndroidNative && typeof window.AndroidNative.listDownloads === 'function') {
+      for (let i = 0; i < biliTracks.length; i++) {
+        const t = biliTracks[i];
+        if (t._biliCachedUrl) continue;
+        const nu = await findNativeBiliDownload(t);
+        if (nu) { t._biliCachedUrl = nu; t.biliNativeSaved = true; if (t.subtitle !== 'B 站音频 · 已存本地缓存') t.subtitle = 'B 站音频 · 已保存到手机本地'; }
+      }
+    }
   }
   function detectShareTarget(rawInput) {
     const trimmed = String(rawInput || '').trim();
