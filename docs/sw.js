@@ -1,5 +1,5 @@
-/* 随听音乐 V1.1.1 · Service Worker：App 壳秒开缓存 + 背景高清图全量预缓存 + 页面网络优先 350ms 兜底回缓存 */
-const CACHE = 'suiting-shell-v131-1';
+/* 随听音乐 V1.1.2 · Service Worker：App 壳秒开缓存 + 背景高清图全量预缓存 + 页面网络优先 350ms 兜底回缓存 */
+const CACHE = 'suiting-shell-v132-1';
 const SHELL = [
   './', './index.html', './style.css?v=131', './platform.js?v=131',
   './sources.js?v=131', './localmedia.js?v=131', './app.js?v=131', './manifest.webmanifest',

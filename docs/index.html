@@ -17,16 +17,16 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <!-- V1.1.1：三张高清背景 + 开屏 logo + 核心脚本首屏并行预加载；等三张背景全部解码完成后再收起开屏，切换零等待、不出现渐进模糊/黑块 -->
+  <!-- V1.1.2：三张高清背景 + 开屏 logo + 核心脚本首屏并行预加载；等三张背景全部解码完成后再收起开屏，切换零等待、不出现渐进模糊/黑块 -->
   <link rel="preload" as="image" href="icons/icon-192.png" fetchpriority="high" />
-  <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=131" fetchpriority="high" />
-  <link rel="preload" as="image" type="image/webp" href="bg/miku.webp?v=131" fetchpriority="low" />
-  <link rel="preload" as="image" type="image/webp" href="bg/star.webp?v=131" fetchpriority="low" />
-  <link rel="preload" as="script" href="platform.js?v=131" />
-  <link rel="preload" as="script" href="sources.js?v=131" />
-  <link rel="preload" as="script" href="localmedia.js?v=131" />
-  <link rel="preload" as="script" href="app.js?v=131" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=131" />
+  <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=132" fetchpriority="high" />
+  <link rel="preload" as="image" type="image/webp" href="bg/miku.webp?v=132" fetchpriority="low" />
+  <link rel="preload" as="image" type="image/webp" href="bg/star.webp?v=132" fetchpriority="low" />
+  <link rel="preload" as="script" href="platform.js?v=132" />
+  <link rel="preload" as="script" href="sources.js?v=132" />
+  <link rel="preload" as="script" href="localmedia.js?v=132" />
+  <link rel="preload" as="script" href="app.js?v=132" fetchpriority="high" />
+  <link rel="stylesheet" href="style.css?v=132" />
   <style>
     html,body{margin:0;background:#000;}
     .splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none;}
@@ -176,7 +176,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.1.1</div>
+        <div class="mine-foot">随听音乐 · V1.1.2</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -482,15 +482,15 @@
           <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
           <div class="bg-preset-grid">
             <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=131" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=132" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
               <span class="bg-preset-name">绯红 · 默认</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=131" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=132" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
               <span class="bg-preset-name">初音未来</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=131" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=132" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
               <span class="bg-preset-name">星空</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
@@ -512,7 +512,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.1.1 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.1.2 · 应用内高速多线路下载更新（进度条 + 后台下载 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -683,9 +683,9 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script defer src="platform.js?v=131"></script>
-  <script defer src="sources.js?v=131"></script>
-  <script defer src="localmedia.js?v=131"></script>
-  <script defer src="app.js?v=131"></script>
+  <script defer src="platform.js?v=132"></script>
+  <script defer src="sources.js?v=132"></script>
+  <script defer src="localmedia.js?v=132"></script>
+  <script defer src="app.js?v=132"></script>
 </body>
 </html>

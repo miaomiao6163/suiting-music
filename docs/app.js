@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.1.1 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新）
+   随听音乐 V1.1.2 · app.js（网页版极速加载 + 三张高清背景预解码零闪烁切换 + 高速多线路后台更新）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.1.1';
-  const APP_VERSION_CODE = 10101;
+  const APP_VERSION = '1.1.2';
+  const APP_VERSION_CODE = 10102;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -3351,12 +3351,12 @@
   // V1.0.8：分享面板（复制链接 / 微信好友 / 微信朋友圈 / QQ好友 / QQ空间 / 新浪微博）
 
   // —— 设置（我的右上角齿轮）：App 全局背景图（覆盖 随听 / 搜索 / 我的 / 播放页 / 歌单页 整个 App）——
-  // V1.1.1：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
+  // V1.1.2：内置 4 款背景：绯红（默认）/ 初音未来 / 星空 / 系统默认；也支持从相册自定义（dataURL）
   // 优先使用 WebP 高清图（1080×1920），旧浏览器回退 JPEG；三张在启动时一起预编码解码，切换时直接出图不闪不糊
   const BG_PRESET_URLS = {
-    red: { webp: 'bg/red.webp?v=131', jpg: 'bg/red.jpg?v=120' },
-    miku: { webp: 'bg/miku.webp?v=131', jpg: 'bg/miku.jpg?v=120' },
-    star: { webp: 'bg/star.webp?v=131', jpg: 'bg/star.jpg?v=120' }
+    red: { webp: 'bg/red.webp?v=132', jpg: 'bg/red.jpg?v=120' },
+    miku: { webp: 'bg/miku.webp?v=132', jpg: 'bg/miku.jpg?v=120' },
+    star: { webp: 'bg/star.webp?v=132', jpg: 'bg/star.jpg?v=120' }
   };
   const BG_PRESET_NAMES = { red: '绯红（默认）', miku: '初音未来', star: '星空', system: '系统默认' };
   let _bgWebpSupport = null;
@@ -3456,7 +3456,7 @@
     if (!['red', 'miku', 'star', 'system'].includes(key)) return;
     state.settings.likesBg = 'preset:' + key;
     schedulePersist();
-    // V1.1.1：目标背景解码完成后才整张替换，避免出现半张/模糊/黑块；已预解码则瞬间直接切换
+    // V1.1.2：目标背景解码完成后才整张替换，避免出现半张/模糊/黑块；已预解码则瞬间直接切换
     if (key === 'system' || _bgPresetDecoded[key]) {
       applyLikesBg();
     } else {
@@ -5848,7 +5848,7 @@
     cacheEls();
     loadState();
     applyLikesBg();   // V1.0.7：自定义背景图立即覆盖整个 App
-    try { preloadAllBgPresets(); } catch (_) {}   // V1.1.1：三张高清背景启动即并行预解码
+    try { preloadAllBgPresets(); } catch (_) {}   // V1.1.2：三张高清背景启动即并行预解码
     syncMoreSheet();  // V1.0.8：启动即把已保存的播放模式/倍速/音质同步到「更多」面板
 
     // 恢复 UI 选择态
@@ -5931,7 +5931,7 @@
       setTimeout(() => { refreshWebDownloads().then(() => { if (state.view === 'mine') renderDownloadPanes(); }); }, 0);
     }
 
-    // V1.1.1：开屏等当前默认背景解码完成就收起（另两张继续后台预加载）；首屏即完整清晰背景，不先糊后清/不黑块
+    // V1.1.2：开屏等当前默认背景解码完成就收起（另两张继续后台预加载）；首屏即完整清晰背景，不先糊后清/不黑块
     // 切换其他背景时如果刚好还没解码完，也会等解码完成再整张替换，绝不显示半成品
     const splash = $('splash');
     if (splash) {
