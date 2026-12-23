@@ -337,6 +337,12 @@ input::selection, textarea::selection { background: transparent; }
    我的
    ========================================================================== */
 .mine-head { padding-bottom: 6px; }
+.mine-title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mine-share-btn {
+  padding: 2px 6px; border-radius: 8px; font-size: 13px; font-weight: 700;
+  color: #ff9dbb; background: transparent; border: 0; flex: 0 0 auto;
+}
+.mine-share-btn:active { background: rgba(255, 45, 111, .16); transform: scale(.96); }
 .mine-actions { display: flex; gap: 8px; }
 .ghost-btn {
   height: 32px; padding: 0 13px; border-radius: 999px; font-size: 13px; font-weight: 600;
@@ -1171,6 +1177,51 @@ html.st-web, body.st-web { overflow-x: hidden; }
 .update-status { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.55; min-height: 16px; }
 .update-status.ok { color: #4be38a; }
 .update-status.err { color: #ff8b95; }
+
+/* —— 我的：分享随听音乐 —— */
+.app-share-card { width: calc(100vw - 44px); max-width: 430px; }
+.app-share-item {
+  display: flex; align-items: center; gap: 11px; padding: 12px 12px;
+  margin-top: 10px; border-radius: 16px;
+  background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .08);
+}
+.app-share-ico {
+  width: 38px; height: 38px; border-radius: 12px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #2ce07a, #14a85a);
+}
+.app-share-ico.web { background: linear-gradient(135deg, #ff2d6f, #ff8a3d); }
+.app-share-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.app-share-meta b { font-size: 14px; color: #fff; }
+.app-share-meta span {
+  font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-share-item .primary-btn.small { height: 32px; padding: 0 12px; font-size: 12px; flex: 0 0 auto; }
+
+/* —— 应用内更新进度条 —— */
+.update-progress {
+  margin-top: 12px; padding: 12px 13px; border-radius: 14px;
+  background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .08);
+}
+.update-progress-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 12px; font-weight: 700; color: #fff;
+}
+.update-progress-top #update-progress-pct { color: #ff9dbb; font-variant-numeric: tabular-nums; }
+.update-progress-bar {
+  height: 8px; margin-top: 9px; border-radius: 999px; overflow: hidden;
+  background: rgba(255, 255, 255, .12);
+}
+.update-progress-fill {
+  width: 0%; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, #ff2d6f, #ff8a3d);
+  transition: width .25s ease;
+}
+.update-progress-sub {
+  margin-top: 7px; font-size: 11px; color: var(--muted); line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
 
 
 /* ===================== V1.0.9：歌单详情 · 批量管理模式 ===================== */

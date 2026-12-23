@@ -17,7 +17,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <link rel="stylesheet" href="style.css?v=117" />
+  <link rel="stylesheet" href="style.css?v=118" />
   <style>html,body{background:#000;}</style>
 </head>
 <body>
@@ -106,7 +106,10 @@
     <!-- ===================== 我的 ===================== -->
     <section id="view-mine" class="view" aria-label="我的">
       <header class="page-head mine-head">
-        <h1 class="page-title">我的音乐</h1>
+        <div class="mine-title-row">
+          <h1 class="page-title">我的音乐</h1>
+          <button type="button" id="btn-app-share" class="mine-share-btn">分享</button>
+        </div>
         <div class="mine-actions">
           <button type="button" id="btn-import" class="ghost-btn">导入</button>
           <button type="button" id="btn-create-pl" class="ghost-btn">＋ 创建</button>
@@ -160,7 +163,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.0.15</div>
+        <div class="mine-foot">随听音乐 · V1.0.16</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -471,7 +474,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.15 · 优先读取线上更新源（支持网盘 / Release 直链）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.16 · 应用内直链下载更新（进度条 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -563,12 +566,46 @@
   </div>
 
   <!-- ===================== 弹层：发现新版本 ===================== -->
+  <div id="modal-app-share" class="modal hidden">
+    <div class="modal-card app-share-card">
+      <h3>分享随听音乐</h3>
+      <p class="modal-desc">复制链接发给朋友：安卓下载 APK，网页版点开就能听。</p>
+      <div class="app-share-item">
+        <div class="app-share-ico">安卓</div>
+        <div class="app-share-meta">
+          <b>安卓版 APK</b>
+          <span id="app-share-apk-url">https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk</span>
+        </div>
+        <button type="button" id="app-share-apk-copy" class="primary-btn small">复制链接</button>
+      </div>
+      <div class="app-share-item">
+        <div class="app-share-ico web">网页</div>
+        <div class="app-share-meta">
+          <b>网页版</b>
+          <span id="app-share-web-url">https://miaomiao6163.github.io/suiting-music/</span>
+        </div>
+        <button type="button" id="app-share-web-copy" class="primary-btn small">复制链接</button>
+      </div>
+      <div class="modal-btns">
+        <button type="button" class="ghost-btn" data-close-modal="modal-app-share">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-update" class="modal hidden">
     <div class="modal-card update-card">
       <h3 id="update-title">发现新版本</h3>
       <div id="update-ver" class="update-ver"></div>
       <div id="update-notes" class="update-notes scroll-y"></div>
       <div id="update-status" class="update-status"></div>
+      <div id="update-progress" class="update-progress hidden">
+        <div class="update-progress-top">
+          <span id="update-progress-text">准备下载…</span>
+          <span id="update-progress-pct">0%</span>
+        </div>
+        <div class="update-progress-bar"><div id="update-progress-fill" class="update-progress-fill"></div></div>
+        <div id="update-progress-sub" class="update-progress-sub"></div>
+      </div>
       <div class="modal-btns update-btns">
         <button type="button" id="update-go" class="primary-btn">现在更新</button>
         <button type="button" id="update-later" class="ghost-btn" data-close-modal="modal-update">下次更新</button>
@@ -578,9 +615,9 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="platform.js?v=117"></script>
-  <script src="sources.js?v=117"></script>
-  <script src="localmedia.js?v=117"></script>
-  <script src="app.js?v=117"></script>
+  <script src="platform.js?v=118"></script>
+  <script src="sources.js?v=118"></script>
+  <script src="localmedia.js?v=118"></script>
+  <script src="app.js?v=118"></script>
 </body>
 </html>

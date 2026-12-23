@@ -548,9 +548,47 @@
   }
 
   // —— 汽水歌单（分享链接导入：playlist_id）——
-  // 先走开放平台 playlist/detail；拿不到（私密/「我的喜欢」等）再解析公开分享页 SSR 数据
+  // 先用备用公开接口（网页版走 CORS 代理，避免浏览器跨域失败），再走开放平台 playlist/detail，
+  // 拿不到（私密/「我的喜欢」等）再解析公开分享页 SSR 数据
+  async function qishuiPlaylistViaAlt(playlistId, limit) {
+    limit = limit || 300;
+    const api = QISHUI_ALT_BASE + '?action=playlist&id=' + encodeURIComponent(String(playlistId));
+    let j = null;
+    try { j = await fetchJSON(api, {}, 7000); } catch (_) {}
+    if (!j || !j.ok) {
+      j = await fetchJSON('https://proxy.cors.dev/' + api, {}, 12000);
+    }
+    if (!j || !j.ok) throw new Error('QISHUI_PL_ALT_FAIL');
+    const d = j.data || {};
+    const pl = d.playlist || {};
+    const rows = Array.isArray(d.tracks) ? d.tracks : [];
+    const out = [];
+    for (let i = 0; i < rows.length && out.length < limit; i++) {
+      const t = rows[i];
+      if (!t || !t.id || !t.name) continue;
+      let artist = t.artist || '';
+      if (!artist && Array.isArray(t.artists)) {
+        artist = t.artists.map((a) => (typeof a === 'string' ? a : (a && a.name) || '')).filter(Boolean).join(' / ');
+      }
+      out.push({
+        source: 'qishui', sourceId: String(t.id), title: t.name || '未知曲目',
+        artist: artist || '未知歌手', album: t.album || '',
+        coverUrl: t.cover || t.cover_large || '',
+        duration: Math.round(Number(t.duration) || 0) || 0,
+        audioUrl: '', meta: { trackId: String(t.id) }
+      });
+    }
+    return { title: pl.name || pl.title || '', tracks: out, count: Number(pl.track_count) || out.length };
+  }
+
   async function qishuiPlaylistDetail(playlistId, limit) {
     limit = limit || 300;
+    if (isPublicWebOrigin()) {
+      try {
+        const alt = await qishuiPlaylistViaAlt(playlistId, limit);
+        if (alt && alt.tracks && alt.tracks.length) return alt;
+      } catch (_) {}
+    }
     let cursor = '0';
     let title = '';
     const out = [];
@@ -582,6 +620,10 @@
     try {
       const sh = await qishuiPlaylistShareDetail(playlistId, limit);
       if (sh && sh.tracks && sh.tracks.length) return sh;
+    } catch (_) {}
+    try {
+      const alt = await qishuiPlaylistViaAlt(playlistId, limit);
+      if (alt && alt.tracks && alt.tracks.length) return alt;
     } catch (_) {}
     return { title: title, tracks: out };
   }

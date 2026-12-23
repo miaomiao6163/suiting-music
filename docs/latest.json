@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.15",
-  "web_tag_name": "v1.0.15",
-  "name": "V1.0.15 · 随听音乐",
-  "html_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
-  "web_html_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
-  "body": "1. 修复歌单导入倒序：导入「我的喜欢」或歌单时严格保持汽水音乐里的原始顺序，歌单顶部第一首不会再被翻到底部\n2. 汽水默认流新增按你的汽水歌单推荐的「视频音乐」：每 5 首音频混入 1 个视频音乐，支持自动播放与横屏旋转\n3. 随听页新增独立「视频」模式：只刷按你歌单常听歌手推荐的汽水视频音乐\n4. GitHub Actions 每 30 分钟自动刷新个性化音频流与视频流；升级后自动清除旧默认池，立即刷到新内容\n5. 更新包已切换为百度网盘下载（百度网盘提取码：cAE4）",
+  "tag_name": "v1.0.16",
+  "web_tag_name": "v1.0.16",
+  "name": "V1.0.16 · 随听音乐",
+  "html_url": "https://miaomiao6163.github.io/suiting-music/",
+  "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
+  "body": "1. 网页版汽水歌单导入修复：支持从手机复制来的完整分享文案（自动提取链接），补齐短链解析，导入严格保持汽水歌单原始顺序（顶部第一首仍在第一位）\n2. 安卓应用内更新：点「现在更新」直接在软件内下载 APK，显示进度条、百分比、已下载大小与速度，下载完成自动弹出安装器，不再跳浏览器或百度网盘\n3. 「我的」页「我的音乐」右侧新增「分享」入口：上方可复制安卓版 APK 下载链接，下方可复制网页版链接，方便分享给别人\n4. 「下次更新」下次打开软件仍会再次提醒；网页版打开即最新，不提示更新",
   "assets": [
     {
-      "name": "随听音乐_V1.0.15.apk",
-      "browser_download_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
-      "url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
-      "size": 5617422,
-      "source": "百度网盘"
+      "name": "SuiTing-Music-v1.0.16.apk",
+      "browser_download_url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
+      "url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
+      "size": 5621734,
+      "source": "应用内直链"
     }
   ],
-  "download_url": "https://pan.baidu.com/s/1nZc1HIBpZXHJy8x1wzpFDg?pwd=cAE4",
-  "download_source": "百度网盘",
-  "extract_code": "cAE4"
+  "download_url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
+  "download_source": "应用内直链",
+  "extract_code": ""
 }

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.15 · app.js（默认流按歌单推荐新歌 + 汽水视频音乐；修复歌单导入倒序）
+   随听音乐 V1.0.16 · app.js（网页歌单导入修复 + 应用内进度条更新 + 分享入口）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -13,14 +13,16 @@
   const S = window.SuitingSources;
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
-  // V1.0.11：当前版本 & 更新检测（优先 Pages latest.json 的百度网盘下载链接，GitHub API 兜底）
-  const APP_VERSION = '1.0.15';
-  const APP_VERSION_CODE = 15;
+  // V1.0.16：当前版本 & 更新检测（优先 Pages latest.json 的 APK 直链，应用内下载 + 进度条 + 自动安装）
+  const APP_VERSION = '1.0.16';
+  const APP_VERSION_CODE = 16;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
   // 兜底更新源：GitHub Pages 上的 latest.json（CORS 全开、不限流，每次发版同步更新），避免匿名 API 限流导致检查失败
   const UPDATE_FEED_URL = 'https://miaomiao6163.github.io/suiting-music/latest.json';
+  const APP_SHARE_APK_URL = 'https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk';
+  const APP_SHARE_WEB_URL = 'https://miaomiao6163.github.io/suiting-music/';
 
   const $ = (id) => document.getElementById(id);
   const STORE_KEY = 'suiting-music-v102';
@@ -389,7 +391,10 @@
       'pd-batch-head', 'pd-sel-all', 'pd-sel-all-box', 'pd-sel-all-txt', 'pd-sel-count', 'pd-batch-done',
       'pd-batch-foot', 'modal-pd-sort', 'pd-sort-options', 'modal-batch-addto', 'batch-addto-list',
       'modal-update', 'update-title', 'update-ver', 'update-notes', 'update-status', 'update-go', 'update-later',
+      'update-progress', 'update-progress-text', 'update-progress-pct', 'update-progress-fill', 'update-progress-sub',
       'settings-check-update', 'settings-version-sub',
+      // V1.0.16
+      'btn-app-share', 'modal-app-share', 'app-share-apk-url', 'app-share-web-url', 'app-share-apk-copy', 'app-share-web-copy',
       // V1.0.13
       'settings-feed-source', 'settings-feed-source-sub', 'modal-feed-source', 'feed-source-options',
       // V1.0.10（安卓版）
@@ -3486,22 +3491,176 @@
     } catch (_) {}
     return null;
   }
+  // V1.0.16：应用内下载进度（原生 DownloadManager + JS 轮询进度条）
+  let _updatePollTimer = 0;
+  let _updateDl = { active: false, complete: false, ready: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: 0, apkName: '', tag: '' };
+  function stopUpdatePolling() {
+    if (_updatePollTimer) { clearInterval(_updatePollTimer); _updatePollTimer = 0; }
+  }
+  function fmtUpdateMB(bytes) {
+    const mb = (Number(bytes) || 0) / 1048576;
+    return mb >= 10 ? mb.toFixed(0) : mb.toFixed(1);
+  }
+  function fmtUpdateSpeed(bps) {
+    bps = Number(bps) || 0;
+    if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+    if (bps >= 1024) return Math.round(bps / 1024) + ' KB/s';
+    return Math.round(bps) + ' B/s';
+  }
+  function resetUpdateProgressUI() {
+    if (el.update_progress) el.update_progress.classList.add('hidden');
+    if (el.update_progress_fill) el.update_progress_fill.style.width = '0%';
+    if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
+    if (el.update_progress_pct) el.update_progress_pct.textContent = '0%';
+    if (el.update_progress_sub) el.update_progress_sub.textContent = '';
+  }
+  function parseUpdateNativeState(raw) {
+    try {
+      const o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return (o && typeof o === 'object') ? o : null;
+    } catch (_) { return null; }
+  }
+  function getUpdateNativeState() {
+    try {
+      if (!window.AndroidNative || typeof window.AndroidNative.getUpdateDownloadState !== 'function') return null;
+      return parseUpdateNativeState(window.AndroidNative.getUpdateDownloadState());
+    } catch (_) { return null; }
+  }
+  function refreshUpdateProgressFromNative() {
+    const st = getUpdateNativeState();
+    if (!st) return false;
+    const status = Number(st.status || 0);
+    const downloaded = Math.max(0, Number(st.downloaded || 0) || 0);
+    const total = Number(st.total || 0) || 0;
+    const now = Date.now();
+    if (status === 2 && downloaded > 0) {
+      if (_updateDl.lastAt) {
+        const dt = (now - _updateDl.lastAt) / 1000;
+        if (dt > 0.2) {
+          const inst = Math.max(0, (downloaded - _updateDl.lastBytes) / dt);
+          if (inst > 0) _updateDl.speed = _updateDl.speed ? (_updateDl.speed * 0.55 + inst * 0.45) : inst;
+        }
+      }
+      _updateDl.lastBytes = downloaded;
+      _updateDl.lastAt = now;
+    }
+    let pct = total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / total))) : 0;
+    if (status === 8) pct = 100;
+    if (el.update_progress) el.update_progress.classList.remove('hidden');
+    if (el.update_progress_fill) el.update_progress_fill.style.width = pct + '%';
+    if (el.update_progress_pct) el.update_progress_pct.textContent = pct + '%';
+    const sizeTxt = total > 0
+      ? (fmtUpdateMB(downloaded) + ' / ' + fmtUpdateMB(total) + ' MB')
+      : (downloaded > 0 ? (fmtUpdateMB(downloaded) + ' MB') : '');
+    const speedTxt = _updateDl.speed > 0 ? fmtUpdateSpeed(_updateDl.speed) : '';
+    if (status === 8) {
+      _updateDl.active = false;
+      _updateDl.complete = true;
+      _updateDl.ready = true;
+      stopUpdatePolling();
+      if (el.update_progress_text) el.update_progress_text.textContent = '下载完成，正在打开安装器…';
+      if (el.update_progress_sub) el.update_progress_sub.textContent = '如安装器未弹出，点下方「打开安装包」即可';
+      if (el.update_status) { el.update_status.className = 'update-status ok'; el.update_status.textContent = '新版本已下载完成，覆盖安装即可，数据不丢。'; }
+      if (el.update_go) { el.update_go.textContent = '打开安装包'; el.update_go.disabled = false; }
+      if (el.update_later) el.update_later.textContent = '关闭';
+    } else if (status === 16) {
+      _updateDl.active = false;
+      _updateDl.complete = false;
+      _updateDl.ready = false;
+      stopUpdatePolling();
+      if (el.update_progress_text) el.update_progress_text.textContent = '下载失败';
+      if (el.update_progress_sub) el.update_progress_sub.textContent = '请检查网络后点「重新下载」';
+      if (el.update_status) { el.update_status.className = 'update-status err'; el.update_status.textContent = '应用内下载失败，请检查网络后重试。'; }
+      if (el.update_go) { el.update_go.textContent = '重新下载'; el.update_go.disabled = false; }
+    } else if (status === 1 || status === 2 || status === 4) {
+      if (el.update_progress_text) el.update_progress_text.textContent = status === 4 ? '下载已暂停…' : (status === 1 ? '准备下载…' : '正在下载新版本…');
+      if (el.update_progress_sub) el.update_progress_sub.textContent = [sizeTxt, speedTxt].filter(Boolean).join(' · ') || '应用内下载，完成后自动打开安装器';
+      if (el.update_go) { el.update_go.textContent = '下载中 ' + pct + '%'; el.update_go.disabled = true; }
+      if (el.update_status) { el.update_status.className = 'update-status'; el.update_status.textContent = '正在应用内下载，不会跳转到浏览器；下载完成后会自动弹出安装。'; }
+    } else if (status === 0 && _updateDl.active) {
+      if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
+      if (el.update_progress_sub) el.update_progress_sub.textContent = '应用内下载，完成后自动打开安装器';
+    }
+    return true;
+  }
+  function startUpdateProgressPolling() {
+    stopUpdatePolling();
+    _updatePollTimer = setInterval(() => {
+      const ok = refreshUpdateProgressFromNative();
+      if (!ok && _updateDl.active && Date.now() - _updateDl.startedAt > 2200) {
+        if (el.update_progress_text) el.update_progress_text.textContent = '正在应用内下载新版本…';
+        if (el.update_progress_sub) el.update_progress_sub.textContent = '下载完成后会自动弹出安装器';
+      }
+    }, 350);
+    refreshUpdateProgressFromNative();
+  }
+  function syncUpdateDownloadOnOpen(tag) {
+    const st = getUpdateNativeState();
+    if (!st) return false;
+    const status = Number(st.status || 0);
+    // 上一次已完成下载的安装包不能拿来冒充新版本
+    let savedTag = '';
+    try { savedTag = localStorage.getItem('suiting-update-dl-tag') || ''; } catch (_) {}
+    const sameTarget = (_updateDl.active || _updateDl.ready) ? (_updateDl.tag === String(tag || '')) : (savedTag === String(tag || ''));
+    if (!sameTarget) return false;
+    if (status === 1 || status === 2 || status === 4 || status === 8) {
+      _updateDl.active = (status !== 8);
+      _updateDl.ready = (status === 8);
+      _updateDl.complete = (status === 8);
+      _updateDl.startedAt = Date.now();
+      _updateDl.lastBytes = Number(st.downloaded || 0) || 0;
+      _updateDl.lastAt = 0;
+      _updateDl.speed = 0;
+      if (el.update_progress) el.update_progress.classList.remove('hidden');
+      refreshUpdateProgressFromNative();
+      if (_updateDl.active) startUpdateProgressPolling();
+      return true;
+    }
+    return false;
+  }
+  function startInAppUpdateDownload(url, apkName, tag) {
+    if (!window.AndroidNative || typeof window.AndroidNative.downloadApk !== 'function') return false;
+    if (!/\.apk(\?|$)/i.test(String(url))) return false;
+    stopUpdatePolling();
+    _updateDl = { active: true, complete: false, ready: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: Date.now(), apkName: apkName || '', tag: String(tag || '') };
+    if (el.update_progress) el.update_progress.classList.remove('hidden');
+    if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
+    if (el.update_progress_pct) el.update_progress_pct.textContent = '0%';
+    if (el.update_progress_fill) el.update_progress_fill.style.width = '0%';
+    if (el.update_progress_sub) el.update_progress_sub.textContent = '应用内下载，完成后自动打开安装器';
+    if (el.update_status) { el.update_status.className = 'update-status'; el.update_status.textContent = '正在应用内下载，不会跳转到浏览器；下载完成后会自动弹出安装。'; }
+    if (el.update_go) { el.update_go.textContent = '下载中…'; el.update_go.disabled = true; }
+    try {
+      window.AndroidNative.downloadApk(String(url), String(apkName || 'SuiTing-Music.apk'));
+    } catch (_) {
+      _updateDl.active = false;
+      if (el.update_go) { el.update_go.textContent = '现在更新'; el.update_go.disabled = false; }
+      if (el.update_status) { el.update_status.className = 'update-status err'; el.update_status.textContent = '无法启动应用内下载，请稍后重试。'; }
+      return true;
+    }
+    startUpdateProgressPolling();
+    return true;
+  }
   function showUpdateModal(rel, curVer) {
     const tag = String(rel.tag_name || '').replace(/^v/i, '');
     const notes = String(rel.body || '').trim() || '优化体验并修复已知问题。';
     if (el.update_title) el.update_title.textContent = '发现新版本 V' + tag;
     if (el.update_ver) el.update_ver.textContent = '当前版本 V' + curVer + ' → 最新版本 V' + tag;
     if (el.update_notes) el.update_notes.textContent = notes;
-    if (el.update_go) el.update_go.textContent = '现在更新';
-    if (el.update_later) el.update_later.textContent = '下次更新';
-    if (el.update_status) {
+    if (el.update_status) el.update_status.className = 'update-status';
+    const hasActive = syncUpdateDownloadOnOpen(tag);
+    if (!hasActive) {
+      resetUpdateProgressUI();
+      if (el.update_go) { el.update_go.textContent = '现在更新'; el.update_go.disabled = false; }
+      if (el.update_later) el.update_later.textContent = '下次更新';
+    }
+    if (el.update_status && !hasActive) {
       const P = window.SuiTingPlatform || {};
       const rawTarget = String(rel.download_url || (Array.isArray(rel.assets) && rel.assets[0] && (rel.assets[0].browser_download_url || rel.assets[0].url)) || '');
-      let tip = '点「现在更新」会直接下载新版本安装包，下载完成后自动弹出安装；点「下次更新」先关闭，下次打开软件会再提醒。';
-      if (/pan\.baidu\.com/i.test(rawTarget)) tip = '点「现在更新」会打开百度网盘最新版本下载页，下载安装包后覆盖安装即可，数据不丢；点「下次更新」先关闭，下次打开软件会再提醒。';
-      if (P.isWeb) tip = '网页版：点「现在更新」会重新载入最新版页面；点「下次更新」关闭。';
+      let tip = '点「现在更新」后会在软件内直接下载并显示进度条，下载完成自动打开安装器；点「下次更新」先关闭，下次打开软件会再提醒。';
+      if (/pan\.baidu\.com/i.test(rawTarget)) tip = '当前配置为百度网盘链接；建议改用应用内 APK 直链以显示进度条。点「下次更新」先关闭，下次打开软件会再提醒。';
+      if (P.isWeb) tip = '网页版：打开即最新，不提示更新。';
       else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
-      el.update_status.className = 'update-status';
       el.update_status.textContent = tip;
     }
     openModal('modal-update');
@@ -3534,38 +3693,42 @@
   }
   function doUpdateNow() {
     const rel = _latestRelease;
-    closeModal('modal-update');
-    closeModal('modal-settings');
     const P = window.SuiTingPlatform || {};
-    if (!rel) {
-      if (P.isWeb) { try { location.reload(); } catch (_) {} }
-      return;
-    }
+    if (P.isWeb) { try { location.reload(); } catch (_) {} return; }
+    if (!rel) return;
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
     const htmlUrl = rel.html_url || UPDATE_PAGE_URL;
     const tag = String(rel.tag_name || '').replace(/^v/i, '') || '';
-    if (P.isWeb) { try { location.reload(); } catch (_) {} return; }
+    const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
+    const target = String(rel.download_url || (apk && (apk.browser_download_url || apk.url)) || htmlUrl || '');
     if (window.AndroidNative) {
-      const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
-      // 优先使用更新配置里的 download_url（可指向百度网盘等最新版下载页）
-      const target = rel.download_url || (apk && (apk.browser_download_url || apk.url)) || htmlUrl;
-      const apkName = (apk && apk.name) || ('SuiTing-Music-V' + tag + '.apk');
-      // V1.0.10：原生下载 APK，下载完成后自动拉起系统安装器（仅直链 .apk 使用）
-      if (window.AndroidNative.downloadApk && /\.apk(\?|$)/i.test(String(target))) {
+      // 下载完成后再次点击：打开系统安装器
+      if (_updateDl.ready) {
         try {
-          window.AndroidNative.downloadApk(String(target), String(apkName));
-          toast('已开始下载新版本，下载完成后会自动弹出安装');
-          return;
+          if (typeof window.AndroidNative.installUpdate === 'function') {
+            window.AndroidNative.installUpdate();
+          } else {
+            toast('请在通知栏点击已下载的安装包');
+          }
         } catch (_) {}
+        return;
       }
+      // 应用内直接下载 APK，进度条显示在当前弹窗里
+      const apkName = (apk && apk.name) || ('SuiTing-Music-v' + tag + '.apk');
+      try { localStorage.setItem('suiting-update-dl-tag', tag); } catch (_) {}
+      if (startInAppUpdateDownload(target, apkName, tag)) return;
+      // 非 .apk 旧链接兜底（正常情况下不会走到）
+      closeModal('modal-update');
+      closeModal('modal-settings');
       if (window.AndroidNative.openExternal) {
         try { window.AndroidNative.openExternal(String(target)); } catch (_) {}
-        toast(/pan\.baidu\.com/i.test(String(target)) ? '已打开百度网盘，下载后点安装即可升级' : '已打开下载页面，下载完成后点安装即可升级');
+        toast('已打开下载页面，下载完成后点安装即可升级');
         return;
       }
     }
     if (P.isIOS) {
-      // iOS 版：在系统浏览器 / 应用内 Safari 打开最新版本发布页（Capacitor Browser 插件优先，PWA 用新标签页）
+      closeModal('modal-update');
+      closeModal('modal-settings');
       try {
         const Cap = window.Capacitor;
         if (Cap && Cap.Plugins && Cap.Plugins.Browser && Cap.Plugins.Browser.open) {
@@ -3576,6 +3739,8 @@
       } catch (_) {}
       return;
     }
+    closeModal('modal-update');
+    closeModal('modal-settings');
     try { window.open(String(htmlUrl), '_blank', 'noopener'); } catch (_) {}
   }
   window.SuiTingUpdate = { version: APP_VERSION, code: APP_VERSION_CODE, check: checkForUpdate };
@@ -3601,10 +3766,10 @@
     if (id === 'modal-more') { const sp = $('modal-speed'); if (sp) sp.classList.add('hidden'); }
   }
   function anyModalOpen() {
-    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
   }
   function closeTopModal() {
-    const order = ['modal-update', 'modal-speed', 'modal-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
+    const order = ['modal-update', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
     for (const id of order) {
       const m = $(id);
       if (m && !m.classList.contains('hidden')) { closeModal(id); return true; }
@@ -3941,7 +4106,7 @@
       let url = urlMatch[0].replace(/[),.;!?，。；！？】》」]+$/, '');
       // 复制文案里链接常直接跟着中文（没空格）→ 截掉中文部分
       url = url.replace(/[\u3000-\u9fff\uff00-\uffef【】《》「」『』].*$/, '');
-      url = url.replace(/[),.;!?]+$/, '');
+      url = url.replace(/[@#]+$/, '').replace(/[),.;!?@，。；！？、]+$/, '');
       if (/163cn\.tv|c6\.y\.qq\.com|qishui\.douyin\.com\/s\/|v\.douyin\.com|iesdouyin\.com|douyin\.com\/s\//i.test(url)) return { mode: 'short_url', url };
       if (/163\.com|music\.163\.com/i.test(url)) {
         const m = url.match(/[?&#/]id=(\d+)/i) || url.match(/\/playlist\/(\d+)/i);
@@ -4154,6 +4319,31 @@
       try {
         const r2 = await fetch(url, { method: 'GET', redirect: 'manual' });
         grabLoc(r2 && r2.headers);
+      } catch (_) {}
+    }
+    // 网页版补齐：浏览器直接 fetch 被汽水 CORS 拦截，走公共转接通道解析短链。
+    // 先走轻量 resolve（只回 500 字节左右 JSON），失败再取短链最终 HTML。
+    if (!out.html && !out.location && !out.finalUrl) {
+      try {
+        const resolveApi = 'https://qs.91lx.cn/?action=resolve&url=' + encodeURIComponent(url);
+        const rp = await fetch('https://proxy.cors.dev/' + resolveApi, { method: 'GET', cache: 'no-store' });
+        if (rp && rp.ok) {
+          const pj = await rp.json();
+          const d = pj && pj.ok && pj.data;
+          if (d && d.id) {
+            if (d.type === 'track' || d.track) out.finalUrl = 'https://www.qishui.com/track/' + d.id;
+            else out.finalUrl = 'https://music.douyin.com/qishui/share/playlist?playlist_id=' + d.id;
+          }
+        }
+      } catch (_) {}
+    }
+    if (!out.html && !out.location && !out.finalUrl) {
+      try {
+        const r3 = await fetch('https://proxy.cors.dev/' + url, { method: 'GET', cache: 'no-store' });
+        if (r3 && r3.ok) {
+          const t3 = await r3.text();
+          if (t3) out.html = t3;
+        }
       } catch (_) {}
     }
     return out;
@@ -4843,6 +5033,17 @@
     el.search_input.addEventListener('pointercancel', () => { clearTimeout(lpTimer); lpTimer = 0; lpStart = null; });
 
     // ---- 我的
+    if (el.app_share_apk_url) el.app_share_apk_url.textContent = APP_SHARE_APK_URL;
+    if (el.app_share_web_url) el.app_share_web_url.textContent = APP_SHARE_WEB_URL;
+    if (el.btn_app_share) el.btn_app_share.addEventListener('click', () => { openModal('modal-app-share'); });
+    if (el.app_share_apk_copy) el.app_share_apk_copy.addEventListener('click', async () => {
+      const ok = await copyToClipboard(APP_SHARE_APK_URL);
+      toast(ok ? '已复制安卓版 APK 链接，发给朋友即可下载' : '复制失败，请长按链接复制');
+    });
+    if (el.app_share_web_copy) el.app_share_web_copy.addEventListener('click', async () => {
+      const ok = await copyToClipboard(APP_SHARE_WEB_URL);
+      toast(ok ? '已复制网页版链接，发给朋友即可打开' : '复制失败，请长按链接复制');
+    });
     el.mine_likes.addEventListener('click', () => { openFavoritesDetail(); });
     el.btn_create_pl.addEventListener('click', () => { openCreateModal({ mode: 'create' }); });
     el.btn_import.addEventListener('click', () => {
