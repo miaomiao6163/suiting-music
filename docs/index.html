@@ -17,7 +17,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://api.vkeys.cn" crossorigin />
   <link rel="dns-prefetch" href="https://api.vkeys.cn" />
-  <link rel="stylesheet" href="style.css?v=118" />
+  <link rel="stylesheet" href="style.css?v=119" />
   <style>html,body{background:#000;}</style>
 </head>
 <body>
@@ -163,7 +163,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.0.16</div>
+        <div class="mine-foot">随听音乐 · V1.0.17</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -473,8 +473,12 @@
           <span>默认模式音源<span class="opt-sub" id="settings-feed-source-sub">当前：汽水音乐 · 个性化发现（按你的歌单）</span></span>
           <span class="opt-arrow">›</span>
         </button>
+        <button type="button" class="sheet-option" id="settings-my-downloads">
+          <span>我的下载<span class="opt-sub" id="settings-download-sub">查看应用内更新下载进度</span></span>
+          <span class="opt-arrow">›</span>
+        </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.16 · 应用内直链下载更新（进度条 + 自动安装）</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.0.17 · 应用内直链下载更新（进度条 + 自动安装）</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -613,11 +617,41 @@
     </div>
   </div>
 
+  <div id="modal-downloads" class="modal hidden">
+    <div class="modal-card update-card downloads-card">
+      <h3>我的下载</h3>
+      <div id="dl-ver" class="update-ver">应用内更新下载</div>
+      <div id="dl-status" class="update-status">暂无进行中的下载任务。</div>
+      <div id="dl-progress" class="update-progress hidden">
+        <div class="update-progress-top">
+          <span id="dl-progress-text">准备下载…</span>
+          <span id="dl-progress-pct">0%</span>
+        </div>
+        <div class="update-progress-bar"><div id="dl-progress-fill" class="update-progress-fill"></div></div>
+        <div id="dl-progress-sub" class="update-progress-sub"></div>
+      </div>
+      <div class="modal-btns update-btns">
+        <button type="button" id="dl-action" class="primary-btn">打开安装包</button>
+        <button type="button" id="dl-close" class="ghost-btn" data-close-modal="modal-downloads">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dl-floating" class="dl-floating hidden" role="status" aria-label="应用内更新下载进度">
+    <div class="dl-floating-head">
+      <span class="dl-floating-ico">↓</span>
+      <span id="dl-floating-text" class="dl-floating-text">正在下载新版本…</span>
+      <span id="dl-floating-pct" class="dl-floating-pct">0%</span>
+    </div>
+    <div id="dl-floating-sub" class="dl-floating-sub">0.0 / 0.0 MB · 0 KB/s</div>
+    <div class="dl-floating-bar"><div id="dl-floating-fill" class="dl-floating-fill"></div></div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="platform.js?v=118"></script>
-  <script src="sources.js?v=118"></script>
-  <script src="localmedia.js?v=118"></script>
-  <script src="app.js?v=118"></script>
+  <script src="platform.js?v=119"></script>
+  <script src="sources.js?v=119"></script>
+  <script src="localmedia.js?v=119"></script>
+  <script src="app.js?v=119"></script>
 </body>
 </html>

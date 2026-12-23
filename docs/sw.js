@@ -1,8 +1,8 @@
 /* 随听音乐 · Service Worker：只缓存 App 壳（同源静态文件），API / 代理 / 音视频一律直连 */
-const CACHE = 'suiting-shell-v118-1';
+const CACHE = 'suiting-shell-v119-1';
 const SHELL = [
-  './', './index.html', './style.css?v=118', './platform.js?v=118',
-  './sources.js?v=118', './localmedia.js?v=118', './app.js?v=118', './manifest.webmanifest',
+  './', './index.html', './style.css?v=119', './platform.js?v=119',
+  './sources.js?v=119', './localmedia.js?v=119', './app.js?v=119', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-1024.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png'
 ];

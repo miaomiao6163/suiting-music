@@ -1,16 +1,16 @@
 {
-  "tag_name": "v1.0.16",
-  "web_tag_name": "v1.0.16",
-  "name": "V1.0.16 · 随听音乐",
+  "tag_name": "v1.0.17",
+  "web_tag_name": "v1.0.17",
+  "name": "V1.0.17 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "1. 网页版汽水歌单导入修复：支持从手机复制来的完整分享文案（自动提取链接），补齐短链解析，导入严格保持汽水歌单原始顺序（顶部第一首仍在第一位）\n2. 安卓应用内更新：点「现在更新」直接在软件内下载 APK，显示进度条、百分比、已下载大小与速度，下载完成自动弹出安装器，不再跳浏览器或百度网盘\n3. 「我的」页「我的音乐」右侧新增「分享」入口：上方可复制安卓版 APK 下载链接，下方可复制网页版链接，方便分享给别人\n4. 「下次更新」下次打开软件仍会再次提醒；网页版打开即最新，不提示更新",
+  "body": "1. 网页版汽水歌单导入曲目修复：补齐音频直链与歌词代理通道，导入「我的喜欢」后 GOUYOSE 蔑称、时过境迁、GOUYOSE（Slowed）、Crepúsculo 等都能正常播放和显示歌词；无歌词歌曲显示「暂无歌词」不再一直转圈，也不会再自动跳到下一首\n2. 修复安卓版「我的」页窄屏排版：我的音乐 / 分享 / 导入 / ＋创建 / 设置按钮不再换行、不再挤压\n3. 应用内更新体验升级：点「现在更新」显示进度条、百分比、已下载大小和实时下载速度；可点「隐藏」转入后台下载，底部悬浮进度条、通知栏进度、设置 →「我的下载」都能随时查看，下载完成自动打开安装器，不跳浏览器或网盘\n4. 修复安卓原生下载进度查询与安装器桥接；「下次更新」下次打开仍会提醒，网页版打开即最新不提示更新",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.0.16.apk",
+      "name": "SuiTing-Music-v1.0.17.apk",
       "browser_download_url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
       "url": "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-latest.apk",
-      "size": 5621734,
+      "size": 5624686,
       "source": "应用内直链"
     }
   ],

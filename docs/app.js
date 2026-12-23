@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.0.16 · app.js（网页歌单导入修复 + 应用内进度条更新 + 分享入口）
+   随听音乐 V1.0.17 · app.js（汽水歌单播放修复 + 应用内更新进度/后台下载 + 分享入口）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -13,9 +13,9 @@
   const S = window.SuitingSources;
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
-  // V1.0.16：当前版本 & 更新检测（优先 Pages latest.json 的 APK 直链，应用内下载 + 进度条 + 自动安装）
-  const APP_VERSION = '1.0.16';
-  const APP_VERSION_CODE = 16;
+  // V1.0.17：当前版本 & 更新检测（Pages latest.json 的 APK 直链，应用内下载 + 进度条/速度 + 隐藏后台 + 通知栏进度）
+  const APP_VERSION = '1.0.17';
+  const APP_VERSION_CODE = 17;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -395,6 +395,10 @@
       'settings-check-update', 'settings-version-sub',
       // V1.0.16
       'btn-app-share', 'modal-app-share', 'app-share-apk-url', 'app-share-web-url', 'app-share-apk-copy', 'app-share-web-copy',
+      // V1.0.17
+      'modal-downloads', 'dl-ver', 'dl-status', 'dl-progress', 'dl-progress-text', 'dl-progress-pct', 'dl-progress-fill', 'dl-progress-sub',
+      'dl-action', 'dl-close', 'dl-floating', 'dl-floating-text', 'dl-floating-pct', 'dl-floating-sub', 'dl-floating-fill',
+      'settings-my-downloads', 'settings-download-sub',
       // V1.0.13
       'settings-feed-source', 'settings-feed-source-sub', 'modal-feed-source', 'feed-source-options',
       // V1.0.10（安卓版）
@@ -3365,7 +3369,8 @@
   }
   function openSettingsModal() {
     if (el.settings_bg_note) el.settings_bg_note.textContent = (state.settings && state.settings.likesBg) ? '当前：已使用自定义背景图（覆盖整个 App）' : '当前：默认背景';
-    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 优先读取线上更新源（支持网盘 / Release 直链）';
+    if (el.settings_version_sub) el.settings_version_sub.textContent = '当前版本 V' + APP_VERSION + ' · 应用内直链更新（进度条 + 自动安装）';
+    try { renderUpdateUI(); } catch (_) {}
     const opt = feedSourceOption(state.settings && state.settings.feedPlatform);
     if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
     openModal('modal-settings');
@@ -3491,9 +3496,10 @@
     } catch (_) {}
     return null;
   }
-  // V1.0.16：应用内下载进度（原生 DownloadManager + JS 轮询进度条）
+  // V1.0.17：应用内下载（原生 DownloadManager + 轮询进度 + 隐藏后台 + 悬浮条 + 设置·我的下载 + 通知栏进度）
+  const UPDATE_META_KEY = 'suiting-update-dl-meta';
   let _updatePollTimer = 0;
-  let _updateDl = { active: false, complete: false, ready: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: 0, apkName: '', tag: '' };
+  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false };
   function stopUpdatePolling() {
     if (_updatePollTimer) { clearInterval(_updatePollTimer); _updatePollTimer = 0; }
   }
@@ -3507,12 +3513,17 @@
     if (bps >= 1024) return Math.round(bps / 1024) + ' KB/s';
     return Math.round(bps) + ' B/s';
   }
-  function resetUpdateProgressUI() {
-    if (el.update_progress) el.update_progress.classList.add('hidden');
-    if (el.update_progress_fill) el.update_progress_fill.style.width = '0%';
-    if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
-    if (el.update_progress_pct) el.update_progress_pct.textContent = '0%';
-    if (el.update_progress_sub) el.update_progress_sub.textContent = '';
+  function loadUpdateMeta() {
+    try { const o = JSON.parse(localStorage.getItem(UPDATE_META_KEY) || '{}'); return (o && typeof o === 'object' && o.tag) ? o : null; } catch (_) { return null; }
+  }
+  function saveUpdateMeta(meta) {
+    try {
+      localStorage.setItem(UPDATE_META_KEY, JSON.stringify(meta));
+      localStorage.setItem('suiting-update-dl-tag', String(meta.tag || ''));
+    } catch (_) {}
+  }
+  function clearUpdateMeta() {
+    try { localStorage.removeItem(UPDATE_META_KEY); localStorage.removeItem('suiting-update-dl-tag'); } catch (_) {}
   }
   function parseUpdateNativeState(raw) {
     try {
@@ -3526,12 +3537,111 @@
       return parseUpdateNativeState(window.AndroidNative.getUpdateDownloadState());
     } catch (_) { return null; }
   }
-  function refreshUpdateProgressFromNative() {
-    const st = getUpdateNativeState();
+  function requestNativeInstall() {
+    try {
+      if (window.AndroidNative && typeof window.AndroidNative.installUpdate === 'function') {
+        window.AndroidNative.installUpdate();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+  function renderUpdateUI() {
+    const d = _updateDl;
+    const hasTask = !!(d.tag || d.active || d.ready || d.failed);
+    const pct = Math.max(0, Math.min(100, Number(d.pct) || 0));
+    const sizeTxt = d.total > 0 ? (fmtUpdateMB(d.downloaded) + ' / ' + fmtUpdateMB(d.total) + ' MB') : (d.downloaded > 0 ? (fmtUpdateMB(d.downloaded) + ' MB') : '');
+    const speedTxt = d.active && d.speed > 0 ? fmtUpdateSpeed(d.speed) : '';
+    const subText = d.active ? ([sizeTxt, speedTxt].filter(Boolean).join(' · ') || '应用内下载，完成后自动打开安装器') : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? '请检查网络后重试' : ''));
+    const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : ((d.status === 1 || d.status === 0) ? '准备下载…' : ('正在下载 V' + (d.tag || ''))));
+    const showProgress = hasTask && (d.active || d.ready || d.failed);
+    const showTask = hasTask && showProgress;
+
+    // 1) 更新弹窗进度区
+    if (el.update_progress) el.update_progress.classList.toggle('hidden', !showProgress);
+    if (el.update_progress_text) el.update_progress_text.textContent = titleText;
+    if (el.update_progress_pct) el.update_progress_pct.textContent = pct + '%';
+    if (el.update_progress_fill) el.update_progress_fill.style.width = pct + '%';
+    if (el.update_progress_sub) el.update_progress_sub.textContent = subText;
+    if (showProgress) {
+      if (el.update_go) {
+        if (d.ready) { el.update_go.textContent = '打开安装包'; el.update_go.disabled = false; }
+        else if (d.active) { el.update_go.textContent = '下载中 ' + pct + '%'; el.update_go.disabled = true; }
+        else { el.update_go.textContent = '重新下载'; el.update_go.disabled = false; }
+      }
+      if (el.update_later) el.update_later.textContent = d.active ? '隐藏' : '关闭';
+      if (el.update_status) {
+        el.update_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
+        el.update_status.textContent = d.active
+          ? '正在应用内下载，可点「隐藏」转到后台；通知栏和「设置 → 我的下载」都能查看进度。'
+          : (d.ready ? '新版本已下载完成，覆盖安装即可，数据不丢。' : '应用内下载失败，请检查网络后重试。');
+      }
+    }
+
+    // 2) 设置 → 我的下载
+    if (el.settings_download_sub) {
+      if (d.active) el.settings_download_sub.textContent = '正在下载 V' + d.tag + ' · ' + pct + '%' + (speedTxt ? ' · ' + speedTxt : '');
+      else if (d.ready) el.settings_download_sub.textContent = 'V' + d.tag + ' 安装包已下载，点击安装';
+      else if (d.failed) el.settings_download_sub.textContent = 'V' + d.tag + ' 下载失败，点击重试';
+      else el.settings_download_sub.textContent = '查看应用内更新下载进度';
+    }
+    if (el.dl_ver) el.dl_ver.textContent = hasTask ? ('随听音乐 V' + d.tag + ' · 应用内更新') : '应用内更新下载';
+    if (el.dl_status) {
+      el.dl_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
+      el.dl_status.textContent = d.active
+        ? '下载进行中，可关闭本窗口或退到后台，下载不会中断。'
+        : (d.ready ? '新版本已下载完成，点击「打开安装包」立即安装。' : (d.failed ? '下载失败，请检查网络后重试。' : '暂无进行中的下载任务。'));
+    }
+    if (el.dl_progress) el.dl_progress.classList.toggle('hidden', !showProgress);
+    if (el.dl_progress_text) el.dl_progress_text.textContent = titleText;
+    if (el.dl_progress_pct) el.dl_progress_pct.textContent = pct + '%';
+    if (el.dl_progress_fill) el.dl_progress_fill.style.width = pct + '%';
+    if (el.dl_progress_sub) el.dl_progress_sub.textContent = subText;
+    if (el.dl_action) {
+      if (!showTask) { el.dl_action.classList.add('hidden'); }
+      else {
+        el.dl_action.classList.remove('hidden');
+        if (d.ready) { el.dl_action.textContent = '打开安装包'; el.dl_action.disabled = false; }
+        else if (d.active) { el.dl_action.textContent = '下载中 ' + pct + '%'; el.dl_action.disabled = true; }
+        else { el.dl_action.textContent = '重新下载'; el.dl_action.disabled = false; }
+      }
+    }
+
+    // 3) 后台下载悬浮进度条（任何页面都能看到，点击回到「我的下载」）
+    if (el.dl_floating) {
+      el.dl_floating.classList.toggle('hidden', !showTask);
+      el.dl_floating.classList.toggle('ready', !!d.ready);
+      el.dl_floating.classList.toggle('failed', !!d.failed && !d.active);
+      if (showTask) {
+        if (el.dl_floating_text) el.dl_floating_text.textContent = d.active ? (titleText.indexOf('V') >= 0 ? titleText : ('正在下载 V' + d.tag)) : (d.ready ? ('V' + d.tag + ' 下载完成') : ('V' + d.tag + ' 下载失败'));
+        if (el.dl_floating_pct) el.dl_floating_pct.textContent = pct + '%';
+        if (el.dl_floating_sub) el.dl_floating_sub.textContent = d.active ? (subText || '应用内下载中…') : (d.ready ? '点击打开安装包' : '点击查看并重试');
+        if (el.dl_floating_fill) el.dl_floating_fill.style.width = pct + '%';
+      }
+    }
+  }
+  function resetUpdateUIIdle() {
+    if (el.update_progress) el.update_progress.classList.add('hidden');
+    if (el.update_progress_fill) el.update_progress_fill.style.width = '0%';
+    if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
+    if (el.update_progress_pct) el.update_progress_pct.textContent = '0%';
+    if (el.update_progress_sub) el.update_progress_sub.textContent = '';
+  }
+  function applyNativeState(st) {
     if (!st) return false;
     const status = Number(st.status || 0);
     const downloaded = Math.max(0, Number(st.downloaded || 0) || 0);
     const total = Number(st.total || 0) || 0;
+    if (status === 0) {
+      if (_updateDl.active && Date.now() - _updateDl.startedAt > 12000) {
+        _updateDl.active = false; _updateDl.failed = true; stopUpdatePolling(); renderUpdateUI();
+      }
+      return true;
+    }
+    const wasActive = !!(_updateDl.active || status === 1 || status === 2);
+    _updateDl.status = status;
+    _updateDl.downloaded = downloaded;
+    if (total > 0) _updateDl.total = total;
     const now = Date.now();
     if (status === 2 && downloaded > 0) {
       if (_updateDl.lastAt) {
@@ -3543,103 +3653,131 @@
       }
       _updateDl.lastBytes = downloaded;
       _updateDl.lastAt = now;
+    } else if (status === 4) {
+      _updateDl.speed = 0;
     }
-    let pct = total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / total))) : 0;
-    if (status === 8) pct = 100;
-    if (el.update_progress) el.update_progress.classList.remove('hidden');
-    if (el.update_progress_fill) el.update_progress_fill.style.width = pct + '%';
-    if (el.update_progress_pct) el.update_progress_pct.textContent = pct + '%';
-    const sizeTxt = total > 0
-      ? (fmtUpdateMB(downloaded) + ' / ' + fmtUpdateMB(total) + ' MB')
-      : (downloaded > 0 ? (fmtUpdateMB(downloaded) + ' MB') : '');
-    const speedTxt = _updateDl.speed > 0 ? fmtUpdateSpeed(_updateDl.speed) : '';
     if (status === 8) {
-      _updateDl.active = false;
-      _updateDl.complete = true;
-      _updateDl.ready = true;
+      const justFinished = !!_updateDl.active;
+      _updateDl.active = false; _updateDl.complete = true; _updateDl.ready = true; _updateDl.failed = false; _updateDl.pct = 100;
+      if (_updateDl.total > 0) _updateDl.downloaded = _updateDl.total;
       stopUpdatePolling();
-      if (el.update_progress_text) el.update_progress_text.textContent = '下载完成，正在打开安装器…';
-      if (el.update_progress_sub) el.update_progress_sub.textContent = '如安装器未弹出，点下方「打开安装包」即可';
-      if (el.update_status) { el.update_status.className = 'update-status ok'; el.update_status.textContent = '新版本已下载完成，覆盖安装即可，数据不丢。'; }
-      if (el.update_go) { el.update_go.textContent = '打开安装包'; el.update_go.disabled = false; }
-      if (el.update_later) el.update_later.textContent = '关闭';
+      // 下载完成立即拉起系统安装器（App 在前台时可直接拉起；后台由 ApkDownloadReceiver / 通知栏兜底）
+      if (justFinished && !_updateDl.installRequested) {
+        _updateDl.installRequested = true;
+        setTimeout(() => { try { requestNativeInstall(); } catch (_) {} }, 450);
+      }
     } else if (status === 16) {
-      _updateDl.active = false;
-      _updateDl.complete = false;
-      _updateDl.ready = false;
-      stopUpdatePolling();
-      if (el.update_progress_text) el.update_progress_text.textContent = '下载失败';
-      if (el.update_progress_sub) el.update_progress_sub.textContent = '请检查网络后点「重新下载」';
-      if (el.update_status) { el.update_status.className = 'update-status err'; el.update_status.textContent = '应用内下载失败，请检查网络后重试。'; }
-      if (el.update_go) { el.update_go.textContent = '重新下载'; el.update_go.disabled = false; }
+      _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true; stopUpdatePolling();
     } else if (status === 1 || status === 2 || status === 4) {
-      if (el.update_progress_text) el.update_progress_text.textContent = status === 4 ? '下载已暂停…' : (status === 1 ? '准备下载…' : '正在下载新版本…');
-      if (el.update_progress_sub) el.update_progress_sub.textContent = [sizeTxt, speedTxt].filter(Boolean).join(' · ') || '应用内下载，完成后自动打开安装器';
-      if (el.update_go) { el.update_go.textContent = '下载中 ' + pct + '%'; el.update_go.disabled = true; }
-      if (el.update_status) { el.update_status.className = 'update-status'; el.update_status.textContent = '正在应用内下载，不会跳转到浏览器；下载完成后会自动弹出安装。'; }
-    } else if (status === 0 && _updateDl.active) {
-      if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
-      if (el.update_progress_sub) el.update_progress_sub.textContent = '应用内下载，完成后自动打开安装器';
+      _updateDl.active = true; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = false;
+      _updateDl.pct = _updateDl.total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / _updateDl.total))) : (_updateDl.pct || 0);
     }
+    renderUpdateUI();
     return true;
+  }
+  function refreshUpdateProgressFromNative() {
+    const st = getUpdateNativeState();
+    if (!st) { renderUpdateUI(); return false; }
+    return applyNativeState(st);
   }
   function startUpdateProgressPolling() {
     stopUpdatePolling();
-    _updatePollTimer = setInterval(() => {
-      const ok = refreshUpdateProgressFromNative();
-      if (!ok && _updateDl.active && Date.now() - _updateDl.startedAt > 2200) {
-        if (el.update_progress_text) el.update_progress_text.textContent = '正在应用内下载新版本…';
-        if (el.update_progress_sub) el.update_progress_sub.textContent = '下载完成后会自动弹出安装器';
-      }
-    }, 350);
+    _updatePollTimer = setInterval(() => { refreshUpdateProgressFromNative(); }, 350);
     refreshUpdateProgressFromNative();
   }
-  function syncUpdateDownloadOnOpen(tag) {
+  function adoptNativeState(meta) {
+    if (!meta || !meta.tag) return false;
     const st = getUpdateNativeState();
     if (!st) return false;
     const status = Number(st.status || 0);
-    // 上一次已完成下载的安装包不能拿来冒充新版本
+    if (![1, 2, 4, 8, 16].includes(status)) return false;
+    const downloaded = Math.max(0, Number(st.downloaded || 0) || 0);
+    const total = Number(st.total || 0) || 0;
+    _updateDl = {
+      active: status === 1 || status === 2 || status === 4,
+      complete: status === 8, ready: status === 8, failed: status === 16,
+      lastBytes: downloaded, lastAt: 0, speed: 0, startedAt: Date.now(),
+      apkName: meta.apkName || ('SuiTing-Music-v' + meta.tag + '.apk'),
+      tag: String(meta.tag), url: meta.url || '',
+      downloaded: (status === 8 && total > 0) ? total : downloaded,
+      total: total,
+      pct: status === 8 ? 100 : (total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / total))) : 0),
+      status: status, installRequested: status === 8
+    };
+    renderUpdateUI();
+    if (_updateDl.active) startUpdateProgressPolling();
+    return true;
+  }
+  function syncUpdateDownloadOnOpen(tag) {
+    if (!window.AndroidNative) return false;
+    const a = String(tag || '');
+    const meta = loadUpdateMeta();
     let savedTag = '';
-    try { savedTag = localStorage.getItem('suiting-update-dl-tag') || ''; } catch (_) {}
-    const sameTarget = (_updateDl.active || _updateDl.ready) ? (_updateDl.tag === String(tag || '')) : (savedTag === String(tag || ''));
-    if (!sameTarget) return false;
-    if (status === 1 || status === 2 || status === 4 || status === 8) {
-      _updateDl.active = (status !== 8);
-      _updateDl.ready = (status === 8);
-      _updateDl.complete = (status === 8);
-      _updateDl.startedAt = Date.now();
-      _updateDl.lastBytes = Number(st.downloaded || 0) || 0;
-      _updateDl.lastAt = 0;
-      _updateDl.speed = 0;
-      if (el.update_progress) el.update_progress.classList.remove('hidden');
-      refreshUpdateProgressFromNative();
-      if (_updateDl.active) startUpdateProgressPolling();
-      return true;
-    }
-    return false;
+    try { savedTag = (meta && meta.tag) || localStorage.getItem('suiting-update-dl-tag') || ''; } catch (_) {}
+    if (savedTag !== a) return false;
+    if (_updateDl.tag === a && (_updateDl.active || _updateDl.ready || _updateDl.failed)) { renderUpdateUI(); return true; }
+    const m = (meta && meta.tag === a) ? meta : { tag: a, apkName: '', url: '' };
+    return adoptNativeState(m);
+  }
+  function restoreUpdateDownloadOnLaunch() {
+    if (!window.AndroidNative) return;
+    const meta = loadUpdateMeta();
+    if (!meta || !meta.tag) return;
+    // 上一个版本已安装完成后，旧下载任务标记自动清掉，不再显示悬浮条
+    if (cmpVer(meta.tag, APP_VERSION) <= 0) { clearUpdateMeta(); return; }
+    adoptNativeState(meta);
   }
   function startInAppUpdateDownload(url, apkName, tag) {
     if (!window.AndroidNative || typeof window.AndroidNative.downloadApk !== 'function') return false;
     if (!/\.apk(\?|$)/i.test(String(url))) return false;
     stopUpdatePolling();
-    _updateDl = { active: true, complete: false, ready: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: Date.now(), apkName: apkName || '', tag: String(tag || '') };
-    if (el.update_progress) el.update_progress.classList.remove('hidden');
-    if (el.update_progress_text) el.update_progress_text.textContent = '准备下载…';
-    if (el.update_progress_pct) el.update_progress_pct.textContent = '0%';
-    if (el.update_progress_fill) el.update_progress_fill.style.width = '0%';
-    if (el.update_progress_sub) el.update_progress_sub.textContent = '应用内下载，完成后自动打开安装器';
-    if (el.update_status) { el.update_status.className = 'update-status'; el.update_status.textContent = '正在应用内下载，不会跳转到浏览器；下载完成后会自动弹出安装。'; }
-    if (el.update_go) { el.update_go.textContent = '下载中…'; el.update_go.disabled = true; }
+    const meta = { url: String(url), apkName: String(apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk')), tag: String(tag || '') };
+    saveUpdateMeta(meta);
+    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false };
+    renderUpdateUI();
     try {
-      window.AndroidNative.downloadApk(String(url), String(apkName || 'SuiTing-Music.apk'));
+      window.AndroidNative.downloadApk(meta.url, meta.apkName);
     } catch (_) {
-      _updateDl.active = false;
-      if (el.update_go) { el.update_go.textContent = '现在更新'; el.update_go.disabled = false; }
-      if (el.update_status) { el.update_status.className = 'update-status err'; el.update_status.textContent = '无法启动应用内下载，请稍后重试。'; }
+      _updateDl.active = false; _updateDl.failed = true; stopUpdatePolling(); renderUpdateUI();
       return true;
     }
     startUpdateProgressPolling();
     return true;
+  }
+  function retryUpdateDownload() {
+    const meta = loadUpdateMeta() || {};
+    let url = String(meta.url || '');
+    let tag = String(meta.tag || '');
+    let apkName = String(meta.apkName || '');
+    const rel = _latestRelease;
+    if ((!url || !/\.apk(\?|$)/i.test(url)) && rel) {
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
+      const htmlUrl = rel.html_url || UPDATE_PAGE_URL;
+      url = String(rel.download_url || (apk && (apk.browser_download_url || apk.url)) || htmlUrl || '');
+      tag = String(rel.tag_name || '').replace(/^v/i, '') || tag;
+      apkName = (apk && apk.name) || apkName || ('SuiTing-Music-v' + tag + '.apk');
+    }
+    if (!url || !/\.apk(\?|$)/i.test(url)) return false;
+    return startInAppUpdateDownload(url, apkName || ('SuiTing-Music-v' + (tag || 'latest') + '.apk'), tag);
+  }
+  function openMyDownloadsModal() {
+    if (window.AndroidNative) {
+      const meta = loadUpdateMeta();
+      if (meta && meta.tag && cmpVer(meta.tag, APP_VERSION) > 0 && !_updateDl.active && !_updateDl.ready && !_updateDl.failed) adoptNativeState(meta);
+      else if (_updateDl.active) refreshUpdateProgressFromNative();
+    }
+    renderUpdateUI();
+    openModal('modal-downloads');
+  }
+  function doMyDownloadAction() {
+    if (_updateDl.ready) { requestNativeInstall(); return; }
+    if (_updateDl.failed) {
+      if (retryUpdateDownload()) return;
+      toast('请先检查新版本后重试');
+      return;
+    }
+    if (_updateDl.active) toast('正在下载中…');
   }
   function showUpdateModal(rel, curVer) {
     const tag = String(rel.tag_name || '').replace(/^v/i, '');
@@ -3649,19 +3787,20 @@
     if (el.update_notes) el.update_notes.textContent = notes;
     if (el.update_status) el.update_status.className = 'update-status';
     const hasActive = syncUpdateDownloadOnOpen(tag);
-    if (!hasActive) {
-      resetUpdateProgressUI();
+    const hasTask = !!(_updateDl.active || _updateDl.ready || _updateDl.failed);
+    if (!hasActive && !hasTask) {
+      resetUpdateUIIdle();
       if (el.update_go) { el.update_go.textContent = '现在更新'; el.update_go.disabled = false; }
       if (el.update_later) el.update_later.textContent = '下次更新';
-    }
-    if (el.update_status && !hasActive) {
-      const P = window.SuiTingPlatform || {};
-      const rawTarget = String(rel.download_url || (Array.isArray(rel.assets) && rel.assets[0] && (rel.assets[0].browser_download_url || rel.assets[0].url)) || '');
-      let tip = '点「现在更新」后会在软件内直接下载并显示进度条，下载完成自动打开安装器；点「下次更新」先关闭，下次打开软件会再提醒。';
-      if (/pan\.baidu\.com/i.test(rawTarget)) tip = '当前配置为百度网盘链接；建议改用应用内 APK 直链以显示进度条。点「下次更新」先关闭，下次打开软件会再提醒。';
-      if (P.isWeb) tip = '网页版：打开即最新，不提示更新。';
-      else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
-      el.update_status.textContent = tip;
+      if (el.update_status) {
+        const P = window.SuiTingPlatform || {};
+        let tip = '点「现在更新」会在软件内直接下载并显示进度条和速度；下载中可点「隐藏」转到后台，通知栏和「设置 → 我的下载」都能查看进度，下载完成自动打开安装器。点「下次更新」下次打开软件会再提醒。';
+        if (P.isWeb) tip = '网页版：打开即最新，不提示更新。';
+        else if (P.isIOS) tip = 'iOS 版：点「现在更新」会打开最新版本页面，按页面提示安装更新；点「下次更新」关闭。';
+        el.update_status.textContent = tip;
+      }
+    } else if (hasActive) {
+      renderUpdateUI();
     }
     openModal('modal-update');
   }
@@ -3692,9 +3831,15 @@
     } finally { _updateChecking = false; }
   }
   function doUpdateNow() {
-    const rel = _latestRelease;
     const P = window.SuiTingPlatform || {};
     if (P.isWeb) { try { location.reload(); } catch (_) {} return; }
+    if (window.AndroidNative) {
+      // 已下载完成：打开系统安装器
+      if (_updateDl.ready) { requestNativeInstall(); return; }
+      if (_updateDl.active) { openModal('modal-update'); toast('正在下载中，请稍候…'); return; }
+      if (_updateDl.failed) { if (retryUpdateDownload()) return; }
+    }
+    const rel = _latestRelease;
     if (!rel) return;
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
     const htmlUrl = rel.html_url || UPDATE_PAGE_URL;
@@ -3702,24 +3847,11 @@
     const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
     const target = String(rel.download_url || (apk && (apk.browser_download_url || apk.url)) || htmlUrl || '');
     if (window.AndroidNative) {
-      // 下载完成后再次点击：打开系统安装器
-      if (_updateDl.ready) {
-        try {
-          if (typeof window.AndroidNative.installUpdate === 'function') {
-            window.AndroidNative.installUpdate();
-          } else {
-            toast('请在通知栏点击已下载的安装包');
-          }
-        } catch (_) {}
-        return;
-      }
-      // 应用内直接下载 APK，进度条显示在当前弹窗里
+      // 应用内直接下载 APK，进度条显示在当前弹窗 / 悬浮条 / 通知栏 / 我的下载
       const apkName = (apk && apk.name) || ('SuiTing-Music-v' + tag + '.apk');
       try { localStorage.setItem('suiting-update-dl-tag', tag); } catch (_) {}
       if (startInAppUpdateDownload(target, apkName, tag)) return;
-      // 非 .apk 旧链接兜底（正常情况下不会走到）
-      closeModal('modal-update');
-      closeModal('modal-settings');
+      // 非 .apk 旧链接兜底（正常配置不会走到）
       if (window.AndroidNative.openExternal) {
         try { window.AndroidNative.openExternal(String(target)); } catch (_) {}
         toast('已打开下载页面，下载完成后点安装即可升级');
@@ -3743,8 +3875,7 @@
     closeModal('modal-settings');
     try { window.open(String(htmlUrl), '_blank', 'noopener'); } catch (_) {}
   }
-  window.SuiTingUpdate = { version: APP_VERSION, code: APP_VERSION_CODE, check: checkForUpdate };
-
+  window.SuiTingUpdate = { version: APP_VERSION, code: APP_VERSION_CODE, check: checkForUpdate, openDownloads: openMyDownloadsModal };
 
   // =========================================================================
   // 12. 弹层
@@ -3766,10 +3897,10 @@
     if (id === 'modal-more') { const sp = $('modal-speed'); if (sp) sp.classList.add('hidden'); }
   }
   function anyModalOpen() {
-    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+    return ['modal-create', 'modal-import', 'modal-addto', 'modal-quality', 'modal-pdmore', 'modal-settings', 'modal-comments', 'modal-share', 'modal-app-share', 'modal-more', 'modal-speed', 'modal-pd-sort', 'modal-batch-addto', 'modal-update', 'modal-downloads', 'modal-feed-source'].some((id) => $(id) && !$(id).classList.contains('hidden'));
   }
   function closeTopModal() {
-    const order = ['modal-update', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
+    const order = ['modal-update', 'modal-downloads', 'modal-speed', 'modal-share', 'modal-app-share', 'modal-pd-sort', 'modal-batch-addto', 'modal-comments', 'modal-feed-source', 'modal-settings', 'modal-quality', 'modal-more', 'modal-pdmore', 'modal-addto', 'modal-create', 'modal-import'];
     for (const id of order) {
       const m = $(id);
       if (m && !m.classList.contains('hidden')) { closeModal(id); return true; }
@@ -5121,8 +5252,15 @@
       const btn = e.target.closest('[data-feed-source]');
       if (btn) setFeedPlatform(btn.dataset.feedSource);
     });
+    if (el.settings_my_downloads) el.settings_my_downloads.addEventListener('click', () => { closeModal('modal-settings'); openMyDownloadsModal(); });
     if (el.settings_check_update) el.settings_check_update.addEventListener('click', () => { checkForUpdate(true); });
     if (el.update_go) el.update_go.addEventListener('click', doUpdateNow);
+    if (el.dl_action) el.dl_action.addEventListener('click', doMyDownloadAction);
+    if (el.dl_floating) el.dl_floating.addEventListener('click', openMyDownloadsModal);
+    if (el.update_later) el.update_later.addEventListener('click', () => {
+      // 下载中点击「隐藏」：只关闭弹窗，下载继续；底部悬浮条 / 通知栏 / 设置·我的下载 均可查看进度
+      if (_updateDl.active) renderUpdateUI();
+    });
 
     // ---- 播放页：播放键左侧「☰ 更多」/ 右侧「评论」
     if (el.player_more) el.player_more.addEventListener('click', openMoreSheet);
@@ -5593,6 +5731,8 @@
     updateFeedLoadingUI();
     startUiLoop();
 
+    // V1.0.17：若上次有未安装完成的更新下载，恢复悬浮进度条 / 我的下载入口
+    setTimeout(() => { try { restoreUpdateDownloadOnLaunch(); } catch (_) {} }, 900);
     // V1.0.10：打开软件自动检查新版本；发现新版本立即弹窗（左「现在更新」/ 右「下次更新」）
     (function scheduleLaunchUpdateCheck() {
       const P = window.SuiTingPlatform || {};

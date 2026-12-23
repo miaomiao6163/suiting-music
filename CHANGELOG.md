@@ -1,5 +1,29 @@
 # 更新日志
 
+## V1.0.17 — 2026-12-23
+
+（versionCode 17）
+
+**网页版汽水歌单导入曲目无法播放 / 歌词卡住修复**
+- 根因：V1.0.16 起网页版歌单曲目走备用接口，但单曲音频直链（`qs.91lx.cn` / 汽水分享页）仍直连无 CORS 的汽水域名，被浏览器拦截后解析失败自动跳下一首
+- `fetchQishuiShare`、`fetchQishuiAltTrack`、`fetchQishuiSeoTrack`、`qishuiPlaylistShareDetail` 补齐网页版 `proxy.cors.dev` 代理通道；音频直链、逐句歌词与翻译歌词均可正常取回
+- 实测导入 225 首后前四首（GOUYOSE 蔑称、时过境迁、GOUYOSE（Slowed）、Crepúsculo）均可播放并走播放进度，第 2–4 首歌词正常；无歌词歌曲（如纯音乐/喊麦伴奏）快速显示「暂无歌词 · 好好听歌」，不再长时间转圈后跳歌
+- 导入顺序保持原序不变
+
+**安卓「我的」页窄屏排版修复**
+- 针对 360px 等窄屏 WebView：`.mine-title-row` 不再被压缩换行，`我的音乐` / `分享` / `导入` / `＋ 创建` / 设置齿轮全部单行展示；`≤380px` 使用紧凑字号与间距，320 / 360 / 390 宽度均无溢出
+
+**应用内更新升级：进度条、速度、隐藏后台、通知栏与「我的下载」**
+- 修复原生 `NativeExtras.getUpdateDownloadState` 判断写反导致一直返回 `status=0` 的 Bug（进度条/速度从未更新的根因）；修复 `installUpdate` 同样写反的 ID 判断
+- 更新弹窗：下载中显示进度条、百分比、已下载/总大小、实时速度；按钮变「下载中 XX%」+「隐藏」，点「隐藏」关闭弹窗但下载继续
+- 底部新增后台下载悬浮进度条（所有页面可见，显示版本/百分比/大小/速度；点击打开「我的下载」）；下载完成后变「下载完成 · 点击打开安装包」
+- 设置新增「我的下载」入口（实时显示下载进度/速度/完成状态），内含进度条与「打开安装包 / 重新下载」按钮
+- 下载完成由 JS 轮询触发 `installUpdate()` 自动打开系统安装器（后台由 `ApkDownloadReceiver` 与 DownloadManager 通知栏兜底）；DownloadManager 通知保留 `VISIBILITY_VISIBLE_NOTIFY_COMPLETED`，通知栏可看下载进度
+- 下载任务元数据持久化到 `suiting-update-dl-meta`，App 重启后可恢复进度；「下次更新」下次启动仍提醒、网页版不提示更新均保持不变
+
+**构建**
+- APK：`随听音乐_V1.0.17.apk`（5,624,686 字节，sha256 `6a9e91e58bc6d7170aa55218ab2e7064009ff2334538fad0b263c0b2a54e9be4`）
+
 ## V1.0.16 — 2026-12-23
 
 （versionCode 16）

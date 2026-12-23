@@ -28,6 +28,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
   user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   overscroll-behavior: none;
 }
 button { font-family: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; cursor: pointer; }
@@ -336,14 +337,29 @@ input::selection, textarea::selection { background: transparent; }
 /* ==========================================================================
    我的
    ========================================================================== */
-.mine-head { padding-bottom: 6px; }
-.mine-title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mine-head { padding-bottom: 6px; padding-left: 14px; padding-right: 14px; gap: 8px; }
+.mine-title-row { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.mine-title-row .page-title { font-size: clamp(19px, 5.4vw, 22px); line-height: 1.2; white-space: nowrap; flex: 0 0 auto; }
 .mine-share-btn {
-  padding: 2px 6px; border-radius: 8px; font-size: 13px; font-weight: 700;
-  color: #ff9dbb; background: transparent; border: 0; flex: 0 0 auto;
+  padding: 4px 6px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1.2;
+  color: #ff9dbb; background: transparent; border: 0; flex: 0 0 auto; white-space: nowrap;
 }
 .mine-share-btn:active { background: rgba(255, 45, 111, .16); transform: scale(.96); }
-.mine-actions { display: flex; gap: 8px; }
+.mine-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.mine-actions .ghost-btn {
+  flex: 0 0 auto; white-space: nowrap; height: 32px; padding: 0 10px; font-size: 12.5px;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+}
+.mine-actions .mine-gear { width: 34px; height: 34px; }
+@media (max-width: 380px) {
+  .mine-head { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  .mine-title-row { gap: 4px; }
+  .mine-title-row .page-title { font-size: 19px; letter-spacing: 0; }
+  .mine-share-btn { font-size: 12.5px; padding: 4px; }
+  .mine-actions { gap: 5px; }
+  .mine-actions .ghost-btn { height: 31px; padding: 0 9px; font-size: 12px; }
+  .mine-actions .mine-gear { width: 32px; height: 32px; }
+}
 .ghost-btn {
   height: 32px; padding: 0 13px; border-radius: 999px; font-size: 13px; font-weight: 600;
   color: rgba(255, 255, 255, .86); background: rgba(255, 255, 255, .09);
@@ -1222,6 +1238,37 @@ html.st-web, body.st-web { overflow-x: hidden; }
   margin-top: 7px; font-size: 11px; color: var(--muted); line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
+
+/* —— V1.0.17：后台下载悬浮进度条 / 我的下载 —— */
+.dl-floating {
+  position: fixed; left: 0; right: 0; margin: 0 auto;
+  width: calc(100% - 24px); max-width: 456px;
+  bottom: calc(var(--dock-h) + var(--safe-b) + 74px); z-index: 58;
+  padding: 10px 12px 11px; border-radius: 16px; cursor: pointer;
+  background: rgba(20, 20, 30, .96); border: 1px solid rgba(255, 255, 255, .13);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  animation: dlFloatIn .22s ease both;
+}
+@keyframes dlFloatIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.dl-floating:active { transform: scale(.985); }
+.dl-floating-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dl-floating-ico {
+  width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #ff2d6f, #ff8a3d);
+}
+.dl-floating-text { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-floating-pct { flex: 0 0 auto; font-size: 12.5px; font-weight: 800; color: #ff9dbb; font-variant-numeric: tabular-nums; }
+.dl-floating-sub { margin-top: 3px; padding-left: 30px; font-size: 11px; color: rgba(255, 255, 255, .56); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.dl-floating-bar { margin-top: 7px; height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .12); }
+.dl-floating-fill { height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, #ff2d6f, #ff8a3d); transition: width .25s ease; }
+.dl-floating.ready .dl-floating-ico { background: linear-gradient(135deg, #2ce07a, #14a85a); }
+.dl-floating.ready .dl-floating-pct { color: #6ff0a6; }
+.dl-floating.ready .dl-floating-fill { background: linear-gradient(90deg, #2ce07a, #14a85a); }
+.dl-floating.failed .dl-floating-ico { background: linear-gradient(135deg, #ff4d5b, #b71c2c); }
+.dl-floating.failed .dl-floating-pct { color: #ff8f98; }
 
 
 /* ===================== V1.0.9：歌单详情 · 批量管理模式 ===================== */

@@ -37,6 +37,7 @@
   const QISHUI_TOKEN_BASE = 'https://open.qishui.com/api/luna/v1/platform';
   const QISHUI_SHARE_BASE = 'https://music.douyin.com/qishui/share/track';
   const QISHUI_ALT_BASE = 'https://qs.91lx.cn/';
+  const CORS_PROXY = 'https://proxy.cors.dev/';
   const GD_BASE = 'https://music-api.gdstudio.xyz/api.php';
   const VKEYS_BASE = 'https://api.vkeys.cn/v2/music/tencent';
   const VKEYS_LINK_BASE = 'https://api.vkeys.cn/music/tencent/song/link';
@@ -556,7 +557,7 @@
     let j = null;
     try { j = await fetchJSON(api, {}, 7000); } catch (_) {}
     if (!j || !j.ok) {
-      j = await fetchJSON('https://proxy.cors.dev/' + api, {}, 12000);
+      j = await fetchJSON(CORS_PROXY + api, {}, 12000);
     }
     if (!j || !j.ok) throw new Error('QISHUI_PL_ALT_FAIL');
     const d = j.data || {};
@@ -705,7 +706,12 @@
   async function qishuiPlaylistShareDetail(playlistId, limit) {
     limit = limit || 200;
     const url = 'https://music.douyin.com/qishui/share/playlist?playlist_id=' + encodeURIComponent(String(playlistId));
-    const html = await fetchText(url, { headers: { 'User-Agent': UA.qishuiShare } }, 14000);
+    let html = '';
+    try { html = await fetchText(url, { headers: { 'User-Agent': UA.qishuiShare } }, 9000); } catch (_) {}
+    if (!html && isPublicWebOrigin()) {
+      try { html = await fetchText(CORS_PROXY + url, { headers: { 'User-Agent': UA.qishuiShare } }, 15000); } catch (_) {}
+    }
+    if (!html) throw new Error('QISHUI_PL_SHARE_FETCH_FAIL');
     const res = qishuiPlaylistShareFromHtml(html, limit);
     if (!res) throw new Error('QISHUI_PL_SHARE_NO_DATA');
     return res;
@@ -742,7 +748,13 @@
   // 汽水分享页（SSR 页面里的 _ROUTER_DATA 含音频直链 + 逐句歌词')
   async function fetchQishuiShare(tid) {
     const url = QISHUI_SHARE_BASE + '?track_id=' + encodeURIComponent(tid);
-    const html = await fetchText(url, { headers: { 'User-Agent': UA.qishuiShare } }, 11000);
+    let html = '';
+    try { html = await fetchText(url, { headers: { 'User-Agent': UA.qishuiShare } }, 9000); } catch (_) {}
+    if (!html && isPublicWebOrigin()) {
+      // 网页版：汽水分享页无 CORS 头，走公共转接通道（与歌单接口一致）
+      try { html = await fetchText(CORS_PROXY + url, { headers: { 'User-Agent': UA.qishuiShare } }, 15000); } catch (_) {}
+    }
+    if (!html) throw new Error('QISHUI_FETCH_FAIL');
     const m = html.match(/_ROUTER_DATA\s*=\s*(\{[\s\S]*?\});/);
     if (!m) throw new Error('QISHUI_NO_DATA');
     const data = JSON.parse(m[1]);
@@ -812,9 +824,13 @@
   }
 
   async function fetchQishuiAltTrack(tid) {
-    const j = await fetchJSON(QISHUI_ALT_BASE + '?action=track&id=' + encodeURIComponent(tid), {
-      headers: { 'User-Agent': UA.desktop }
-    }, 12000);
+    const api = QISHUI_ALT_BASE + '?action=track&id=' + encodeURIComponent(tid);
+    let j = null;
+    try { j = await fetchJSON(api, { headers: { 'User-Agent': UA.desktop } }, 8000); } catch (_) {}
+    if ((!j || !j.ok || !j.data) && isPublicWebOrigin()) {
+      // 网页版直连无 CORS 头，走公共转接通道拿音频直链 + LRC 歌词
+      try { j = await fetchJSON(CORS_PROXY + api, { headers: { 'User-Agent': UA.desktop } }, 15000); } catch (_) {}
+    }
     if (!j || !j.ok || !j.data) throw new Error('ALT_NO_DATA');
     const t = j.data.track || {};
     const s = j.data.stream || {};
@@ -894,9 +910,12 @@
 
   // 汽水 H5 SEO 接口：含翻译歌词（仅日文等需要翻译的歌有值）
   async function fetchQishuiSeoTrack(tid) {
-    const j = await fetchJSON('https://beta-luna.douyin.com/luna/h5/seo_track?track_id=' + encodeURIComponent(tid) + '&device_platform=web', {
-      headers: { 'User-Agent': UA.desktop }
-    }, 11000);
+    const api = 'https://beta-luna.douyin.com/luna/h5/seo_track?track_id=' + encodeURIComponent(tid) + '&device_platform=web';
+    let j = null;
+    try { j = await fetchJSON(api, { headers: { 'User-Agent': UA.desktop } }, 8000); } catch (_) {}
+    if (!j && isPublicWebOrigin()) {
+      try { j = await fetchJSON(CORS_PROXY + api, { headers: { 'User-Agent': UA.desktop } }, 12000); } catch (_) {}
+    }
     const ly = (j && j.lyric) || {};
     return {
       content: ly.content || '',
