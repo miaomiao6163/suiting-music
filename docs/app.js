@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.17';
-  const APP_VERSION_CODE = 10517;
+  const APP_VERSION = '1.5.18';
+  const APP_VERSION_CODE = 10518;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -5440,7 +5440,13 @@
   }
   function getUpdateNativeState() {
     try {
-      if (!window.AndroidNative || typeof window.AndroidNative.getUpdateDownloadState !== 'function') return null;
+      if (!window.AndroidNative) return null;
+      // V1.5.18：高速下载启动失败自动切到系统下载后，改读系统下载状态，避免被旧的高速失败状态卡住
+      if (_updateDl && _updateDl._fastFallback && _updateDl.engine === 'legacy'
+          && typeof window.AndroidNative.getLegacyUpdateDownloadState === 'function') {
+        return parseUpdateNativeState(window.AndroidNative.getLegacyUpdateDownloadState());
+      }
+      if (typeof window.AndroidNative.getUpdateDownloadState !== 'function') return null;
       return parseUpdateNativeState(window.AndroidNative.getUpdateDownloadState());
     } catch (_) { return null; }
   }
@@ -5538,7 +5544,7 @@
         el.update_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
         el.update_status.textContent = d.active
           ? (d.engine === 'fast'
-            ? '8 线程分段 + 多线路高速下载中；点「放到后台下载」可继续听歌，底部进度条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
+            ? '多线路高速下载中；点「放到后台下载」可继续听歌，底部进度条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
             : '应用内下载中，线路不通会自动切换备用线路；也可以点「浏览器下载」直接交给系统浏览器下载。')
           : (d.ready ? (d.installError ? ('安装未成功：' + d.installError + '；也可以点「浏览器下载」直接安装。') : '新版本已下载完成，覆盖安装即可，数据不丢。') : ('应用内下载失败：' + (d.error || '请检查网络后重试')));
       }
@@ -5600,7 +5606,8 @@
     const total = Number(st.total || 0) || 0;
     if (status === 0) {
       if (_updateDl.engine !== 'legacy' && _updateDl.active && Date.now() - _updateDl.startedAt > 12000) {
-        _updateDl.active = false; _updateDl.failed = true; stopUpdatePolling(); renderUpdateUI();
+        if (_updateDl.engine === 'fast' && !_updateDl._fastFallback && fallbackFastToLegacy('启动超时')) return true;
+        failUpdateDownload('启动超时，正在改用浏览器下载', true);
       }
       return true;
     }
@@ -5658,7 +5665,11 @@
         }
         return true;
       }
-      _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true; _updateDl.speed = 0; stopUpdatePolling();
+      // V1.5.18：高速下载 0 字节启动失败 → 自动切系统下载；系统下载也拉不起 → 自动转浏览器
+      if (_updateDl.engine === 'fast' && _updateDl.active && downloaded === 0 && !_updateDl._fastFallback) {
+        if (fallbackFastToLegacy(String(st.error || _updateDl.error || '启动下载失败'))) return true;
+      }
+      failUpdateDownload(String(st.error || _updateDl.error || '启动下载失败'), _updateDl.engine === 'fast' && downloaded === 0);
     } else if (status === 1 || status === 2 || status === 4) {
       _updateDl.active = true; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = false;
       if (status === 1 && total === 0) _updateDl.pct = 0;
@@ -5853,7 +5864,8 @@
       try {
         window.AndroidNative.downloadApk(list[idx], legacyDownloadName(meta.apkName || _updateDl.apkName, meta.attemptSeq));
       } catch (_) {
-        _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败';
+        failUpdateDownload('系统下载启动失败，正在改用浏览器下载', true);
+        return true;
       }
       renderUpdateUI();
       return true;
@@ -5867,6 +5879,53 @@
       setTimeout(() => { try { if (_updateDl.failed && !_updateDl.ready) openUpdateInBrowser(true); } catch (_) {} }, 600);
     }
     return false;
+  }
+  // V1.5.18：更新下载兜底（高速启动失败 → 系统 DownloadManager → 浏览器）
+  function failUpdateDownload(message, fallbackBrowser) {
+    _updateDl.active = false; _updateDl.complete = false; _updateDl.ready = false; _updateDl.failed = true;
+    _updateDl.speed = 0; _updateDl.probing = false;
+    _updateDl.error = String(message || '请检查网络后重试');
+    stopUpdatePolling();
+    renderUpdateUI();
+    if (fallbackBrowser) {
+      if (!_updateDl.browserFallbackOpened) {
+        _updateDl.browserFallbackOpened = true;
+        setTimeout(() => { try { if (_updateDl.failed && !_updateDl.ready) openUpdateInBrowser(true); } catch (_) {} }, 600);
+      }
+    }
+  }
+  function fallbackFastToLegacy(reason) {
+    if (!window.AndroidNative || typeof window.AndroidNative.downloadApk !== 'function') return false;
+    const bundle = loadUpdateMeta() || {};
+    let list = (Array.isArray(bundle.mirrors) && bundle.mirrors.length) ? bundle.mirrors.slice()
+      : ((Array.isArray(_updateDl.mirrorList) && _updateDl.mirrorList.length) ? _updateDl.mirrorList.slice() : []);
+    list = list.filter((u) => /^https?:\/\//i.test(String(u || '').trim()));
+    if (!list.length) return false;
+    const meta = bundle;
+    if (!meta.apkName) meta.apkName = _updateDl.apkName || ('SuiTing-Music-v' + (_updateDl.tag || 'latest') + '.apk');
+    if (!meta.tag) meta.tag = _updateDl.tag || '';
+    if (!meta.url) meta.url = _updateDl.url || list[0];
+    meta.mirrors = list; meta.mirrorIndex = 0; meta.url = list[0];
+    meta.attemptSeq = (Number(meta.attemptSeq) || 0) + 1;
+    saveUpdateMeta(meta);
+    _updateDl.engine = 'legacy';
+    _updateDl._fastFallback = true;
+    _updateDl._switching = false;
+    _updateDl.probing = false;
+    _updateDl.active = true; _updateDl.failed = false; _updateDl.ready = false; _updateDl.complete = false;
+    _updateDl.status = 1; _updateDl.downloaded = 0; _updateDl.pct = 0; _updateDl.speed = 0;
+    _updateDl.mirrorList = list.slice(); _updateDl.mirrors = list.length; _updateDl.mirrorIndex = 0; _updateDl.url = list[0];
+    _updateDl.lastBytes = 0; _updateDl.lastAt = 0; _updateDl.attemptAt = Date.now(); _updateDl.lastProgressAt = 0;
+    _updateDl.error = ''; _updateDl.browserFallbackOpened = false;
+    renderUpdateUI();
+    try {
+      window.AndroidNative.downloadApk(list[0], legacyDownloadName(meta.apkName || _updateDl.apkName, meta.attemptSeq));
+    } catch (_) {
+      failUpdateDownload('系统下载启动失败，正在改用浏览器下载', true);
+      return true;
+    }
+    startUpdateProgressPolling();
+    return true;
   }
   function startInAppUpdateDownload(url, apkName, tag, extra) {
     const canFast = window.AndroidNative && typeof window.AndroidNative.startFastUpdate === 'function';
@@ -5892,8 +5951,9 @@
     if (canFast) {
       try {
         window.AndroidNative.startFastUpdate(String(meta.url), String(meta.apkName), mirrors.join('\n'), String(expectedSha || ''), String(expectedSize || ''));
-      } catch (_) {
-        _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
+      } catch (e) {
+        if (fallbackFastToLegacy('启动下载失败')) return true;
+        failUpdateDownload('启动下载失败（' + ((e && e.message) ? e.message : '未知错误') + '），正在改用浏览器下载', true);
         return true;
       }
       startUpdateProgressPolling();
@@ -5924,7 +5984,7 @@
       try {
         window.AndroidNative.downloadApk(list2[0], legacyDownloadName(m2.apkName || meta.apkName, m2.attemptSeq));
       } catch (_) {
-        _updateDl.active = false; _updateDl.failed = true; _updateDl.error = '启动下载失败'; stopUpdatePolling(); renderUpdateUI();
+        failUpdateDownload('系统下载启动失败，正在改用浏览器下载', true);
         return;
       }
       startUpdateProgressPolling();
