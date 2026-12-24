@@ -20,8 +20,8 @@
   <!-- V1.5.7：只高优先预加载开屏 logo 与默认背景（与 app.js 完全同一 URL，避免重复下载），其余背景首屏后空闲时再预热 -->
   <link rel="preload" as="image" href="icons/icon-192.png" fetchpriority="high" />
   <link rel="preload" as="image" type="image/webp" href="bg/red.webp?v=137" fetchpriority="high" />
-  <link rel="stylesheet" href="style.css?v=168" />
-  <link rel="stylesheet" href="lyric-stage.css?v=168" />
+  <link rel="stylesheet" href="style.css?v=169" />
+  <link rel="stylesheet" href="lyric-stage.css?v=169" />
   <style>
     html,body{margin:0;background:#000;}
     .splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none;}
@@ -171,7 +171,7 @@
           <button type="button" id="mine-quality-btn" class="ghost-btn small">FLAC 无损</button>
         </div>
 
-        <div class="mine-foot">随听音乐 · V1.5.18</div>
+        <div class="mine-foot">随听音乐 · V1.5.19</div>
         </div>
 
         <div class="mine-pane" id="mine-pane-dl">
@@ -416,7 +416,7 @@
       <div class="more-grip"></div>
       <div class="more-orbs" id="more-orbs">
         <button type="button" class="more-orb orb-feature" id="more-lyric-stage">
-          <span class="orb-circle orb-logo"><img src="icons/icon-192.png?v=168" alt="随听模式" draggable="false"></span>
+          <span class="orb-circle orb-logo"><img src="icons/icon-192.png?v=169" alt="随听模式" draggable="false"></span>
           <span class="orb-label">随听模式</span>
         </button>
         <button type="button" class="more-orb" id="more-addto">
@@ -510,15 +510,15 @@
           <div class="bg-preset-hd"><span>精选背景</span><span class="bg-preset-hd-sub">点击切换，默认「绯红」</span></div>
           <div class="bg-preset-grid">
             <button type="button" class="bg-preset active" data-bg-preset="red" aria-label="绯红背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=168" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/red.webp?v=169" type="image/webp" /><img src="bg/red.jpg?v=120" width="240" height="427" alt="绯红" decoding="async" /></picture></span>
               <span class="bg-preset-name">绯红 · 默认</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="miku" aria-label="初音未来背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=168" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/miku.webp?v=169" type="image/webp" /><img src="bg/miku.jpg?v=120" width="240" height="427" alt="初音未来" decoding="async" /></picture></span>
               <span class="bg-preset-name">初音未来</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="star" aria-label="星空背景">
-              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=168" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
+              <span class="bg-preset-thumb"><picture><source srcset="bg/thumb/star.webp?v=169" type="image/webp" /><img src="bg/star.jpg?v=120" width="240" height="427" alt="星空" decoding="async" /></picture></span>
               <span class="bg-preset-name">星空</span>
             </button>
             <button type="button" class="bg-preset" data-bg-preset="system" aria-label="系统默认背景">
@@ -531,7 +531,7 @@
           <div class="lyric-setting-hd"><span>歌词显示</span><span>随听模式 · 七套背景 · 自动取色 · 队列拼贴</span></div>
           <div class="lyric-setting-grid">
             <button type="button" class="lyric-setting-btn" id="settings-lyric-stage">
-              <span class="ls-set-ico ls-set-logo"><img src="icons/icon-192.png?v=168" alt="" draggable="false"></span>
+              <span class="ls-set-ico ls-set-logo"><img src="icons/icon-192.png?v=169" alt="" draggable="false"></span>
               <span class="ls-set-txt"><b>随听模式</b><small id="settings-lyric-theme-sub">当前：流光 · 进入随听模式（手机 / 电脑）</small></span>
               <span class="opt-arrow">›</span>
             </button>
@@ -565,7 +565,7 @@
           <span class="opt-arrow">›</span>
         </button>
         <button type="button" class="sheet-option" id="settings-check-update">
-          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.5.18 · 修复应用内更新「启动下载失败」：换用全新纯 Java 应用内下载器，多线路自动重试 + 大小/SHA-256 校验；高速下载启动失败自动改用系统下载，系统下载也失败时自动转浏览器下载；保留 V1.5.17 B 站视频自动识别歌名/歌手并匹配网易云歌词、V1.5.16 安装器修复、通知栏媒体控制、歌词三角播放键、歌词点击跳转等全部功能</span></span>
+          <span>检查新版本<span class="opt-sub" id="settings-version-sub">当前版本 V1.5.19 · 修复 B 站视频导入后歌名/歌手颠倒、识别不到歌词：综合视频标题/简介/分 P/标签识别真实歌名与歌手（如《直到世界的尽头》— 上杉升、织田哲郎）；支持网易云日文原名歌词自动匹配（《直到世界的尽头》→ WANDS「世界が終るまでは···」，日文原词 + 中文翻译）；旧版本已导入的 B 站曲目播放时自动补全视频元数据并重新匹配歌词；保留 V1.5.18 应用内更新修复、V1.5.17 B 站歌词匹配等全部功能</span></span>
           <span class="opt-arrow">›</span>
         </button>
       </div>
@@ -773,10 +773,10 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script defer src="platform.js?v=168"></script>
-  <script defer src="sources.js?v=168"></script>
-  <script defer src="localmedia.js?v=168"></script>
-  <script defer src="lyric-stage.js?v=168"></script>
-  <script defer src="app.js?v=168"></script>
+  <script defer src="platform.js?v=169"></script>
+  <script defer src="sources.js?v=169"></script>
+  <script defer src="localmedia.js?v=169"></script>
+  <script defer src="lyric-stage.js?v=169"></script>
+  <script defer src="app.js?v=169"></script>
 </body>
 </html>

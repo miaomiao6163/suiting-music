@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.18';
-  const APP_VERSION_CODE = 10518;
+  const APP_VERSION = '1.5.19';
+  const APP_VERSION_CODE = 10519;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -2240,7 +2240,7 @@
           try { blob = await biliFetchBlob(item.u); } catch (_) {}
         }
         if (!blob || blob.size <= 20000) {
-          const headers = item.kind === 'bili' && typeof biliHeaders === 'function' ? biliHeaders() : {};
+          const headers = item.kind === 'bili' && typeof biliHeaders === 'function' ? biliHeaders(item.u) : {};
           blob = await _syncFetchBlob(item.u, { headers: headers });
         }
         if (blob && blob.size > 20000) return blob;
@@ -2403,10 +2403,73 @@
     try { if (state.pdState && el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) renderPlaylistDetail(); } catch (_) {}
   }
 
+  // V1.5.19：旧版本导入的 B 站曲目可能因为 view 接口 412 没存到视频标题/简介。
+  // 播放/匹配歌词前补拉一次元数据，并用新的解析器回写正确歌名/歌手。
+  const biliMetaRefreshInflight = new Map();
+  async function refreshBiliTrackMeta(track) {
+    const b = track && track.bili;
+    if (!b || !b.bvid || b.videoTitle) return false;
+    const rmKey = String(b.bvid) + ':' + String(b.cid || '');
+    // 同一时间只发一次请求；并发调用（连续点播/自动匹配）等待同一个 Promise，避免先用旧分 P 解析结果回写
+    if (biliMetaRefreshInflight.has(rmKey)) {
+      try { return await biliMetaRefreshInflight.get(rmKey); } catch (_) { return false; }
+    }
+    const task = (async function () {
+      try {
+        const v = await biliFetchJson('https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(b.bvid));
+        if (!v || Number(v.code) !== 0 || !v.data) return false;
+        const d = v.data;
+        b.videoTitle = String(d.title || '');
+        b.desc = String(d.desc || '');
+        b.owner = String((d.owner && d.owner.name) || '');
+        try {
+          const pages = Array.isArray(d.pages) ? d.pages : [];
+          const pg = pages.find(function (p) { return String(p && p.cid) === String(b.cid); }) || pages[0];
+          if (pg && pg.part) b.part = String(pg.part);
+        } catch (_) {}
+        try {
+          const tg = await biliFetchJson('https://api.bilibili.com/x/tag/archive/tags?bvid=' + encodeURIComponent(b.bvid));
+          if (tg && Number(tg.code) === 0 && Array.isArray(tg.data)) {
+            b.tags = tg.data.map(function (x) { return String((x && x.tag_name) || '').trim(); }).filter(Boolean).slice(0, 20);
+          }
+        } catch (_) {}
+        let changed = false;
+        try {
+          const meta = S.parseBiliSongMeta({
+            videoTitle: b.videoTitle, part: b.part || '', desc: b.desc || '', owner: b.owner || '', tags: b.tags || [],
+            fallbackTitle: track.title, fallbackArtist: track.artist
+          });
+          if (meta && meta.confident) {
+            if (meta.title && meta.title !== track.title) { track.title = meta.title; changed = true; }
+            if (meta.artist && meta.artist !== track.artist) { track.artist = meta.artist; changed = true; }
+            if (changed) {
+              b.title = track.title; b.artist = track.artist;
+              try {
+                (track.candidates || []).forEach(function (c) {
+                  if (c && c.source === 'bilibili') { c.title = track.title; c.artist = track.artist; }
+                });
+              } catch (_) {}
+              try { if (state.currentTrackId === track.id) updateNowPlayingUI(track); } catch (_) {}
+            }
+          }
+        } catch (_) {}
+        schedulePersist();
+        return true;
+      } catch (_) { return false; }
+    })();
+    biliMetaRefreshInflight.set(rmKey, task);
+    try { return await task; }
+    finally { biliMetaRefreshInflight.delete(rmKey); }
+  }
+
   async function loadLyricsFor(track, opts) {
     opts = opts || {};
     if (!track || track.isVideo) return null;
     if (!hasLyricsSource(track)) return null;
+    // V1.5.19：B 站旧曲目补全视频元数据（只对缺失 videoTitle 的旧数据发一次请求）
+    if (track.bili && track.bili.bvid && !track.bili.videoTitle) {
+      try { await refreshBiliTrackMeta(track); } catch (_) {}
+    }
     if (!opts.force) {
       if (lyricsReqTokens.has(track.id)) return null;
       if (track.lyrics && track.lyrics.length) return { lines: track.lyrics, state: track.lyricsState || 'synced' };
@@ -6504,18 +6567,25 @@
   // V1.5.3：哔哩哔哩音频导入 + 本地缓存（视频下架后仍可离线听）
   // V1.5.5：B 站 CDN / playurl 对移动端 WebView UA 会 403（桌面 UA 才放行），所有 B 站请求统一桌面 UA
   const BILI_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
-  function biliHeaders() {
-    return {
+  function biliHeaders(url) {
+    // V1.5.19：B 站 view / tags 接口不带 buvid3 会直接 412（旧逻辑静默吞异常导致标题/简介全空，歌词识别不到）。
+    // 但 playurl 接口带 Cookie 反而会 412，所以只对 view / tags 这类元数据接口附加 Cookie。
+    const h = {
       'User-Agent': BILI_UA,
       'Referer': 'https://www.bilibili.com/',
       'Accept': 'application/json, text/plain, */*'
     };
+    const u = String(url || '');
+    if (/\/x\/(?:web-interface\/(?:view|wbi\/view)|tag\/archive\/tags)/i.test(u)) {
+      h['Cookie'] = 'buvid3=infoc;';
+    }
+    return h;
   }
   async function biliFetchText(url) {
     const C = window.Capacitor;
     if (C && typeof C.nativePromise === 'function') {
       try {
-        const r = await C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: biliHeaders(), responseType: 'text' });
+        const r = await C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: biliHeaders(url), responseType: 'text' });
         if (r && r.status >= 200 && r.status < 300 && r.data != null) return (typeof r.data === 'string') ? r.data : JSON.stringify(r.data);
         if (r && r.status) throw new Error('BILI_HTTP_' + r.status);
       } catch (e) {
@@ -6552,7 +6622,7 @@
     const C = window.Capacitor;
     if (C && typeof C.nativePromise === 'function') {
       try {
-        const r = await C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: biliHeaders(), responseType: 'text' });
+        const r = await C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: biliHeaders(url), responseType: 'text' });
         let hit = pick(r && r.url);
         if (!hit && r && r.headers) {
           for (const k of Object.keys(r.headers)) {
@@ -6675,7 +6745,7 @@
     // V1.5.4：从「【4K|Hi-Res...】《战无不胜》- 陈小春」这类视频分 P 标题里提取真正的歌名
     title = cleanBiliSongTitle(title) || title;
     const cover = (typeof S.toHttps === 'function') ? S.toHttps(String(pg.first_frame || '')) : String(pg.first_frame || '');
-    let videoTitle = '', ownerName = '', videoDesc = '', tname = '';
+    let videoTitle = '', ownerName = '', videoDesc = '', tname = '', tags = [];
     try {
       const v = await biliFetchJson('https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(bvid));
       if (v && Number(v.code) === 0 && v.data) {
@@ -6686,13 +6756,31 @@
         tname = String(v.data.tname || '');
       }
     } catch (_) {}
+    // V1.5.19：用视频标题/简介/分 P 综合识别真正的歌名与歌手，修正「歌手 - 歌名」分 P 被当成「歌名 - 歌手」的问题
+    let parsed = null;
+    try {
+      parsed = S.parseBiliSongMeta({ videoTitle: videoTitle, part: String(pg.part || ''), desc: videoDesc, owner: ownerName, tags: tags, fallbackTitle: title, fallbackArtist: artist });
+    } catch (_) { parsed = null; }
+    if (videoTitle && (!parsed || !parsed.artist)) {
+      try {
+        const tg = await biliFetchJson('https://api.bilibili.com/x/tag/archive/tags?bvid=' + encodeURIComponent(bvid));
+        if (tg && Number(tg.code) === 0 && Array.isArray(tg.data)) {
+          tags = tg.data.map(function (x) { return String((x && x.tag_name) || '').trim(); }).filter(Boolean).slice(0, 20);
+          if (tags.length) parsed = S.parseBiliSongMeta({ videoTitle: videoTitle, part: String(pg.part || ''), desc: videoDesc, owner: ownerName, tags: tags, fallbackTitle: title, fallbackArtist: artist });
+        }
+      } catch (_) {}
+    }
+    if (parsed && parsed.confident) {
+      if (parsed.title) title = parsed.title;
+      if (parsed.artist) artist = parsed.artist;
+    }
     const pu = await biliPlayUrl(bvid, cid);
-    return { bvid: bvid, cid: cid, page: Number(pg.page) || Number(page) || 1, part: String(pg.part || ''), title: title, artist: artist, cover: cover, duration: Number(pg.duration) || 0, url: pu.url, urls: pu.urls || [pu.url], qualityTag: pu.qualityTag || 'B站音频', videoTitle: videoTitle, owner: ownerName, desc: videoDesc, tname: tname };
+    return { bvid: bvid, cid: cid, page: Number(pg.page) || Number(page) || 1, part: String(pg.part || ''), title: title, artist: artist, cover: cover, duration: Number(pg.duration) || 0, url: pu.url, urls: pu.urls || [pu.url], qualityTag: pu.qualityTag || 'B站音频', videoTitle: videoTitle, owner: ownerName, desc: videoDesc, tname: tname, tags: tags };
   }
   async function importBilibili(target, setStatus) {
     let info;
     try { info = await biliResolveAudio(target.bvid, target.page || 1); } catch (e) { const msg = String((e && e.message) || e || ''); if (/^BILI_HTTP_/.test(msg)) throw new Error('B 站接口暂时拒绝请求（' + msg.replace('BILI_HTTP_', 'HTTP ') + '），请稍后重试'); throw e; }
-    const bili = { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, title: info.title, artist: info.artist, coverUrl: info.cover, duration: info.duration, url: info.url, urls: info.urls || [info.url], qualityTag: info.qualityTag, urlAt: Date.now(), videoTitle: info.videoTitle || '', owner: info.owner || '', desc: info.desc || '', tname: info.tname || '' };
+    const bili = { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, title: info.title, artist: info.artist, coverUrl: info.cover, duration: info.duration, url: info.url, urls: info.urls || [info.url], qualityTag: info.qualityTag, urlAt: Date.now(), videoTitle: info.videoTitle || '', owner: info.owner || '', desc: info.desc || '', tname: info.tname || '', tags: info.tags || [] };
     const cand = {
       source: 'bilibili', sourceId: info.bvid + ':' + info.cid, title: info.title, artist: info.artist,
       album: '哔哩哔哩 · ' + info.bvid, coverUrl: info.cover, duration: info.duration,
@@ -6771,7 +6859,7 @@
   }
   async function biliFetchBlob(url) {
     const C = window.Capacitor;
-    const hdrs = Object.assign({}, biliHeaders(), { 'Range': 'bytes=0-' });
+    const hdrs = Object.assign({}, biliHeaders(url), { 'Range': 'bytes=0-' });
     const tries = [];
     if (C && typeof C.nativePromise === 'function') {
       tries.push(() => C.nativePromise('CapacitorHttp', 'request', { url: String(url), method: 'GET', headers: hdrs, responseType: 'blob' }));

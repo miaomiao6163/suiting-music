@@ -1,32 +1,32 @@
 {
-  "tag_name": "v1.5.18",
-  "web_tag_name": "v1.5.18",
-  "name": "V1.5.18 · 随听音乐",
+  "tag_name": "v1.5.19",
+  "web_tag_name": "v1.5.19",
+  "name": "V1.5.19 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "V1.5.18 · 随听音乐：\n1. 修复应用内更新点击后提示「启动下载失败」、进度一直 0% 的问题：新增独立纯 Java 应用内下载器（SafeApkDownloader），不依赖旧下载器的状态与初始化，多线路自动重试、支持重定向跟随，完成后校验安装包大小、SHA-256 与包名/版本。\n2. 增加三级兜底：高速下载启动失败或 0 字节失败时自动改用系统下载；系统下载也启动失败时自动打开浏览器下载，不再卡在失败弹窗。\n3. 保留 V1.5.17 B 站视频自动识别歌名/歌手并匹配网易云歌词、自动回写歌名歌手；保留 V1.5.16 安装器修复（RobustApkInstaller + PackageInstaller 兜底）、V1.5.15 通知栏媒体控制、歌词三角播放键、歌词点击跳转等全部功能；网页版缓存 v=168；安卓 APK versionCode 10518 / versionName 1.5.18。\n4. 说明：已安装 V1.5.16/V1.5.17 的用户本次需先点「浏览器下载」或安装新包升级到 V1.5.18；升级后后续版本即可正常使用修复后的应用内下载。",
+  "body": "V1.5.19 · 随听音乐：\n1. 修复 B 站视频导入后歌名/歌手被分 P 误解析颠倒（如「上彬升 / 直到世界的尽头 4K修复版」）、识别不到歌词的问题：新增 parseBiliSongMeta，综合视频标题《》、简介作词作曲信息、分 P、标签识别真实歌名与歌手；BV19V411n7L3 现正确识别为《直到世界的尽头》— 上杉升、织田哲郎。\n2. 修复网易云以日文原名收录时无法匹配歌词的问题：支持日文原名别名兜底（《直到世界的尽头》→ WANDS「世界が終るまでは···」），用歌词/翻译正文二次确认 + 时长/版本校验，自动展示日文原词 + 中文翻译双语歌词。\n3. 旧版本已导入的 B 站曲目升级后播放时自动补拉 view/tags 元数据、回写正确歌名歌手并重新匹配歌词，无需删除重导；修复 view/tags 接口 412（仅元数据接口带 Cookie，playurl 不带 Cookie 避免 412）。\n4. 保留 V1.5.18 应用内更新下载器修复与系统下载/浏览器三级兜底、V1.5.17 B 站歌词匹配等全部功能；网页版缓存 v=169；安卓 APK versionCode 10519 / versionName 1.5.19。",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.5.18.apk",
-      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.18/SuiTing-Music-v1.5.18.apk",
-      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.18/SuiTing-Music-v1.5.18.apk",
-      "size": 7644407,
-      "sha256": "17bb49c47b7c6af6a970b53e81ccfef25ed2714f48598974aced6960362449af",
+      "name": "SuiTing-Music-v1.5.19.apk",
+      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.19/SuiTing-Music-v1.5.19.apk",
+      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.19/SuiTing-Music-v1.5.19.apk",
+      "size": 7649690,
+      "sha256": "aebe540786b2d51c4c65e6fdd5f2acf4b181552adb346e97f5365b54de4a72ee",
       "source": "国内可直连镜像（gh-proxy）"
     }
   ],
-  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.18/SuiTing-Music-v1.5.18.apk",
+  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.19/SuiTing-Music-v1.5.19.apk",
   "download_source": "国内可直连镜像（gh-proxy）",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.18/SuiTing-Music-v1.5.18.apk",
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.18/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.18/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.18/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.18/SuiTing-Music-v1.5.18.apk",
-    "https://aka.doubaocdn.com/s/KfUTVjMlRr",
-    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.18.apk"
+    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.19/SuiTing-Music-v1.5.19.apk",
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.19/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.19/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.19/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.19/SuiTing-Music-v1.5.19.apk",
+    "https://aka.doubaocdn.com/s/UvP7GSS8PE",
+    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.19.apk"
   ],
-  "size": 7644407,
-  "sha256": "17bb49c47b7c6af6a970b53e81ccfef25ed2714f48598974aced6960362449af",
+  "size": 7649690,
+  "sha256": "aebe540786b2d51c4c65e6fdd5f2acf4b181552adb346e97f5365b54de4a72ee",
   "extract_code": ""
 }
