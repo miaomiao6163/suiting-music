@@ -466,6 +466,13 @@
     const cleaned = decodeLrcEntities(raw);
     const lines = [];
     const plainLines = [];
+    // V1.5.7：支持 LRC 标准 [offset:+/-毫秒] 元数据（正数表示整首歌词需要延后）
+    let lrcOffsetSec = 0;
+    const offMatch = cleaned.match(/\[offset\s*:\s*([+-]?\d+(?:\.\d+)?)\s*\]/i);
+    if (offMatch) {
+      const ms = Number(offMatch[1]) || 0;
+      if (Math.abs(ms) <= 30000) lrcOffsetSec = ms / 1000;
+    }
     cleaned.split(/\r?\n/).forEach(line => {
       const tags = [...line.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
       const text = line.replace(/\[[^\]]+\]/g, '').trim();
@@ -474,7 +481,7 @@
       if (tags.length) {
         tags.forEach(m => {
           const frac = m[3] ? Number('0.' + m[3].padEnd(3, '0')) : 0;
-          lines.push({ t: Number(m[1]) * 60 + Number(m[2]) + frac, text });
+          lines.push({ t: Math.max(0, Number(m[1]) * 60 + Number(m[2]) + frac + lrcOffsetSec), text });
         });
       }
     });

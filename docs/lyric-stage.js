@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.6 · Folia 风格随听模式
+   随听音乐 V1.5.7 · Folia 风格随听模式
    - 流光 / 浮名 / 心象 / 云阶 / 莫奈 / 商籁 / 绘光 七款主题（商籁为刊版排版，绘光为舞台光束）
    - 七套背景（新增自定义图片）与轻量背景参数；跟随封面自动取色
    - 播放队列拼贴（Lattice）：Metro 风封面墙 + 当前歌曲展开卡片 + 实时歌词
@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var STAGE_VER = '1.5.6';
+  var STAGE_VER = '1.5.7';
   var THEME_KEY = 'suiting_lyric_theme_v1';
   var COLOR_KEY = 'suiting_lyric_stage_color_v1';
   var AUTO_COLOR_KEY = 'suiting_lyric_auto_color_v1';
@@ -382,6 +382,12 @@
   function getTrack() { try { return opts.getTrack ? opts.getTrack() : null; } catch (_) { return null; } }
   function getLines(track) { return (track && Array.isArray(track.lyrics)) ? track.lyrics : []; }
   function getTime() { try { return Number(opts.getTime ? opts.getTime() : 0) || 0; } catch (_) { return 0; } }
+  function getLyricShift() { try { return Number(opts.getLyricShift ? opts.getLyricShift() : 0) || 0; } catch (_) { return 0; } }
+  function getLyricTime(track) {
+    var t = getTime();
+    // V1.5.7：自动音轨同步检测出的整首偏移量（displayTime = 播放时间 + shift）
+    return Math.max(0, t + getLyricShift());
+  }
   function getDuration() { try { return Number(opts.getDuration ? opts.getDuration() : 0) || 0; } catch (_) { return 0; } }
   function isPlaying() { try { return !!(opts.isPlaying && opts.isPlaying()); } catch (_) { return false; } }
   function getSpeed() { try { return Number(opts.getSpeed ? opts.getSpeed() : 1) || 1; } catch (_) { return 1; } }
@@ -438,7 +444,7 @@
   function findLineIndex(lines, t) {
     if (!lines || !lines.length) return -1;
     var lo = 0, hi = lines.length - 1, res = -1;
-    var target = t + 0.06;
+    var target = t + 0.03;
     while (lo <= hi) {
       var mid = (lo + hi) >> 1;
       if ((Number(lines[mid].t) || 0) <= target) { res = mid; lo = mid + 1; }
@@ -1791,8 +1797,9 @@
     if (!cur) return;
     var lines = getLines(cur);
     var t = getTime();
+    var lyrT = getLyricTime(cur);
     var dur = getDuration();
-    var idx = lines.length ? findLineIndex(lines, t) : -1;
+    var idx = lines.length ? findLineIndex(lines, lyrT) : -1;
     var line = idx >= 0 ? lines[idx] : null;
     var loading = !cur.isVideo && (cur.lyricsState === 'loading' || !cur.lyricsState);
     var lineText = line ? String(line.text || '') : (cur.isVideo ? '视频音乐 · 暂无歌词' : (loading ? '歌词匹配中…' : '暂无歌词 · 好好听歌'));
@@ -2372,6 +2379,7 @@
     }
     var lines = getLines(track);
     var t = getTime();
+    var lyrT = getLyricTime(track);
     var dur = getDuration();
 
     if (track.isVideo) {
@@ -2401,14 +2409,14 @@
       return;
     }
 
-    var idx = findLineIndex(lines, t);
+    var idx = findLineIndex(lines, lyrT);
     if (force || view.trackId !== track.id || view.linesRef !== lines || view.linesLen !== lines.length || view.theme !== theme || view.lineIdx !== idx) {
       view.linesRef = lines;
       view.linesLen = lines.length;
       view.trackId = track.id;
       buildStageForLine(track, lines, idx, dur);
     }
-    var prog = lineProgress(lines, idx, t, dur);
+    var prog = lineProgress(lines, idx, lyrT, dur);
     updateUnitEls(prog);
     var line = lines[idx] || {};
     var nextLine = lines[idx + 1] ? String(lines[idx + 1].text || '') : '';
@@ -2457,7 +2465,7 @@
   function startStageLoop() {
     if (stageTimer) return;
     stageTick();
-    stageTimer = setInterval(stageTick, 90);
+    stageTimer = setInterval(stageTick, 50);
   }
   function stopStageLoop() {
     if (stageTimer) { clearInterval(stageTimer); stageTimer = 0; }
@@ -2530,8 +2538,11 @@
     };
     if (includeLines) {
       var arr = [];
+      var shift = getLyricShift() || 0;
       for (var i = 0; i < lines.length; i++) {
-        arr.push({ t: Math.round((Number(lines[i].t) || 0) * 100) / 100, text: String(lines[i].text || ''), tr: String(lines[i].tr || '') });
+        // 同步偏移写入给原生悬浮窗的时间轴（歌词显示时间 = 播放时间，行时间 = 原时间 - shift）
+        var lt = Math.max(0, Math.round(((Number(lines[i].t) || 0) - shift) * 100) / 100);
+        arr.push({ t: lt, text: String(lines[i].text || ''), tr: String(lines[i].tr || '') });
       }
       payload.lines = arr;
     }
@@ -2540,7 +2551,7 @@
 
   function nativeTrackKey(track, lines) {
     if (!track) return '';
-    return (track.id || '') + '|' + lines.length + '|' + (lines.length ? (lines[0].t + ':' + lines[0].text) : '') + '|' + (track.lyricsState || '');
+    return (track.id || '') + '|' + lines.length + '|' + (lines.length ? (lines[0].t + ':' + lines[0].text) : '') + '|' + (track.lyricsState || '') + '|s' + getLyricShift().toFixed(2);
   }
   function pushNative(includeLines, force) {
     if (!hasAndroidBridge()) return 'err';

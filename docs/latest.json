@@ -1,31 +1,31 @@
 {
-  "tag_name": "v1.5.6",
-  "web_tag_name": "v1.5.6",
-  "name": "V1.5.6 · 随听音乐",
+  "tag_name": "v1.5.7",
+  "web_tag_name": "v1.5.7",
+  "name": "V1.5.7 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "V1.5.6 · 随听音乐：\n1. 修复在随听播放视频音乐时，点底部「我的 / 搜索」会暂停的问题：切换 Tab 时随听页保持挂载并透明隐藏，视频继续出声；返回随听复用原视频节点，画面和进度不重载。\n2. 安卓 WebView 若仍强制暂停隐藏中的视频，会自动恢复播放；从迷你播放条手动暂停/继续、切到普通音频时仍保持正确互斥。\n3. 网页版同步（缓存 v=156）；安卓 APK versionCode 10506 / versionName 1.5.6。",
+  "body": "V1.5.7 · 随听音乐：\n1. 新增歌词自动音轨同步：播放时自动分析当前音轨的人声 / 伴奏结构，自动估计整首歌词偏移并校准播放页、全屏歌词舞台、播放队列和悬浮歌词；检测结果按曲目记忆。\n2. 修复部分 B 站视频版歌曲歌词整体慢几秒（如《战无不胜》录音室版）的问题；同时支持 LRC [offset] 偏移标签，并修复安卓 WebView 进度阶梯更新导致歌词慢半拍的问题。\n3. 网页版同步（缓存 v=157）；安卓 APK versionCode 10507 / versionName 1.5.7。",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.5.6.apk",
-      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.6/SuiTing-Music-v1.5.6.apk",
-      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.6/SuiTing-Music-v1.5.6.apk",
-      "size": 7584054,
-      "sha256": "c175c4404b1086ea9b4352f3b2bca88dd896ba438b9969d394f31aaf45441541",
+      "name": "SuiTing-Music-v1.5.7.apk",
+      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.7/SuiTing-Music-v1.5.7.apk",
+      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.7/SuiTing-Music-v1.5.7.apk",
+      "size": 7592313,
+      "sha256": "6a43e245d6592cf2ebf4e722db12685f30f7ebab2bfb7177f05c2c0ee1edd232",
       "source": "国内可直连镜像（gh-proxy）"
     }
   ],
-  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.6/SuiTing-Music-v1.5.6.apk",
+  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.7/SuiTing-Music-v1.5.7.apk",
   "download_source": "国内可直连镜像（gh-proxy）",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.6/SuiTing-Music-v1.5.6.apk",
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.6/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.6/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.6/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.6/SuiTing-Music-v1.5.6.apk",
-    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.6.apk"
+    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.7/SuiTing-Music-v1.5.7.apk",
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.7/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.7/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.7/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.7/SuiTing-Music-v1.5.7.apk",
+    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.7.apk"
   ],
-  "size": 7584054,
-  "sha256": "c175c4404b1086ea9b4352f3b2bca88dd896ba438b9969d394f31aaf45441541",
+  "size": 7592313,
+  "sha256": "6a43e245d6592cf2ebf4e722db12685f30f7ebab2bfb7177f05c2c0ee1edd232",
   "extract_code": ""
 }
