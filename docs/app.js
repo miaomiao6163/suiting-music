@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.16';
-  const APP_VERSION_CODE = 10516;
+  const APP_VERSION = '1.5.17';
+  const APP_VERSION_CODE = 10517;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -639,6 +639,7 @@
         qualityTag: t.qualityTag || '', preview: !!t.preview,
         isVideo: !!t.isVideo, videoUrl: t.videoUrl || '',
         bili: t.bili || null, biliCacheId: t.biliCacheId || '', biliCacheAt: t.biliCacheAt || 0, biliCacheSize: t.biliCacheSize || 0, biliNativeSaved: !!t.biliNativeSaved,
+        lyricMatch: t.lyricMatch || null,
         _idv: t._idv || 0
       };
     });
@@ -2334,36 +2335,141 @@
   // =========================================================================
   // 7. 歌词
   // =========================================================================
-  let lyricsToken = 0;
   let lyricLineEls = null;
   let lyricActiveIndex = -1;
+  let lyricsTokenSeq = 0;
+  const lyricsReqTokens = new Map();
 
   function hasLyricsSource(track) {
     if (!track || track.isVideo) return false;
     if (!track.isLocal) return true;
-    return Array.isArray(track.candidates) && track.candidates.length > 0;
+    // V1.5.17：本地 / MP4 / 本地视频导入的歌曲没有平台候选时也允许自动搜歌词
+    const t = String(track.title || '').trim();
+    return !!t && !/^(?:本地音乐|本地视频|本地|未知歌曲|未知曲目|未知音乐)$/.test(t);
   }
-  async function loadLyricsFor(track) {
-    if (!track || track.isVideo) return;
-    if (!hasLyricsSource(track)) return;
-    if (track.lyricsState === 'loading') return;
+
+  function lyricMatchMetaFromRes(res) {
+    if (!res || !Array.isArray(res.lines) || !res.lines.length) return null;
+    return {
+      title: res._matchedTitle || '', artist: res._matchedArtist || '',
+      id: res._matchedId || '', cover: res._matchedCover || '',
+      duration: Number(res._matchedDuration) || 0, score: Number(res._matchedScore) || 0,
+      exactTitle: !!res._matchedExactTitle, artistMatched: !!res._matchedArtistMatched,
+      parsedTitle: res._parsedTitle || '', parsedArtist: res._parsedArtist || '',
+      source: res._source || ''
+    };
+  }
+
+  // V1.5.17：B 站视频自动匹配到歌词后，把识别出的真实歌名/歌手回写到曲目
+  function applyMatchedSongInfo(track, res) {
+    if (!track || !res || !Array.isArray(res.lines) || !res.lines.length) return false;
+    const meta = lyricMatchMetaFromRes(res);
+    let changed = false;
+    if (meta) {
+      try { track.lyricMatch = meta; } catch (_) {}
+    }
+    const isBili = !!(track.bili || track.source === 'bilibili');
+    if (!isBili || !res._matchedExactTitle) return false;
+    const newTitle = String(res._parsedTitle || '').trim();
+    const newArtist = String(res._parsedArtist || '').trim();
+    if (newTitle && newTitle.length <= 60 && newTitle !== track.title) {
+      track.title = newTitle;
+      changed = true;
+    }
+    if (newArtist && newArtist.length <= 40 && newArtist !== track.artist) {
+      // 仅认从视频标题/简介里识别出的歌手；已有歌手且无新信息时不动
+      track.artist = newArtist;
+      changed = true;
+    }
+    if (changed) {
+      try {
+        (track.candidates || []).forEach((c) => {
+          if (c && c.source === 'bilibili') { c.title = track.title; c.artist = track.artist; }
+        });
+      } catch (_) {}
+      try { if (track.bili) { track.bili.title = track.title; track.bili.artist = track.artist; } } catch (_) {}
+    }
+    if (!track.coverUrl && res._matchedCover) {
+      track.coverUrl = res._matchedCover;
+      changed = true;
+    }
+    return changed;
+  }
+
+  function refreshAfterTrackMetaChange(track) {
+    try { if (state.currentTrackId === track.id) updateNowPlayingUI(track); } catch (_) {}
+    try { if (state.playerOpen && state.currentTrackId === track.id) renderLyricsPanel(true); } catch (_) {}
+    try { if (state.view === 'mine') renderMine(); } catch (_) {}
+    try { if (state.pdState && el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) renderPlaylistDetail(); } catch (_) {}
+  }
+
+  async function loadLyricsFor(track, opts) {
+    opts = opts || {};
+    if (!track || track.isVideo) return null;
+    if (!hasLyricsSource(track)) return null;
+    if (!opts.force) {
+      if (lyricsReqTokens.has(track.id)) return null;
+      if (track.lyrics && track.lyrics.length) return { lines: track.lyrics, state: track.lyricsState || 'synced' };
+    }
+    const token = ++lyricsTokenSeq;
+    lyricsReqTokens.set(track.id, token);
     track.lyricsState = 'loading';
-    const token = ++lyricsToken;
     if (state.playerOpen && state.currentTrackId === track.id) renderLyricsPanel();
     let res = null;
     try {
       const srcTrack = track.isLocal
-        ? { title: track.title, artist: track.artist, candidates: track.candidates, source: track.source || '', duration: track.duration || 0 }
+        ? { title: track.title, artist: track.artist, candidates: track.candidates, source: track.source || '', duration: track.duration || 0, bili: track.bili || null, fileName: track.fileName || '' }
         : track;
       res = await S.fetchLyricsForTrack(srcTrack);
     } catch (_) { res = null; }
-    if (token !== lyricsToken) return;
+    if (lyricsReqTokens.get(track.id) !== token) return null;
+    lyricsReqTokens.delete(track.id);
     track.lyrics = (res && res.lines) || [];
     track.lyricsState = (res && res.state) || 'none';
-    if (state.playerOpen && state.currentTrackId === track.id) renderLyricsPanel(true);
+    const infoChanged = applyMatchedSongInfo(track, res);
+    if (infoChanged) {
+      refreshAfterTrackMetaChange(track);
+    } else if (state.playerOpen && state.currentTrackId === track.id) {
+      renderLyricsPanel(true);
+    }
     schedulePersist();
     try { refreshLyricSyncUI(track); } catch (_) {}
     if (state.currentTrackId === track.id) scheduleLyricAutoSync(track, 600);
+    return res;
+  }
+
+  async function autoMatchLyricsForTrack(track, opts) {
+    opts = opts || {};
+    if (!track || track.isVideo) return { ok: false };
+    if (!hasLyricsSource(track)) return { ok: false };
+    if (track.lyrics && track.lyrics.length) return { ok: true, cached: true };
+    if (lyricsReqTokens.has(track.id)) return { ok: false, pending: true };
+    let res = null;
+    try { res = await loadLyricsFor(track, { force: false }); } catch (_) { res = null; }
+    if (res && res.lines && res.lines.length) return { ok: true, res: res };
+    return { ok: false, res: res };
+  }
+
+  // V1.5.17：导入后自动为 B 站 / 本地视频 / 本地歌曲匹配歌词；串行避免打爆网易云接口
+  async function autoMatchImportedLyrics(tracks, opts) {
+    opts = opts || {};
+    const list = (tracks || []).filter((t) => t && !t.isVideo && (t.bili || t.source === 'bilibili' || t.isLocal));
+    let matched = 0;
+    const results = [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (opts.onProgress) {
+        try { opts.onProgress('正在自动匹配歌词（' + (i + 1) + '/' + list.length + '）：' + (t.title || '') + '…'); } catch (_) {}
+      }
+      const r = await autoMatchLyricsForTrack(t, { silent: true });
+      results.push({ track: t, res: r });
+      if (r && r.ok) {
+        matched++;
+        if (opts.onMatched) { try { opts.onMatched(t); } catch (_) {} }
+      }
+      if (i < list.length - 1) await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+    return { total: list.length, matched: matched, results: results };
   }
 
   let lyricPlayHideTimer = 0;
@@ -6509,21 +6615,24 @@
     // V1.5.4：从「【4K|Hi-Res...】《战无不胜》- 陈小春」这类视频分 P 标题里提取真正的歌名
     title = cleanBiliSongTitle(title) || title;
     const cover = (typeof S.toHttps === 'function') ? S.toHttps(String(pg.first_frame || '')) : String(pg.first_frame || '');
-    let videoTitle = '', ownerName = '';
+    let videoTitle = '', ownerName = '', videoDesc = '', tname = '';
     try {
       const v = await biliFetchJson('https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(bvid));
       if (v && Number(v.code) === 0 && v.data) {
         videoTitle = String(v.data.title || '');
         ownerName = String((v.data.owner && v.data.owner.name) || '');
+        // V1.5.17：简介里常写「BGM：歌名 - 歌手」，用于识别歌名并去网易云匹配歌词
+        videoDesc = String(v.data.desc || '');
+        tname = String(v.data.tname || '');
       }
     } catch (_) {}
     const pu = await biliPlayUrl(bvid, cid);
-    return { bvid: bvid, cid: cid, page: Number(pg.page) || Number(page) || 1, part: String(pg.part || ''), title: title, artist: artist, cover: cover, duration: Number(pg.duration) || 0, url: pu.url, urls: pu.urls || [pu.url], qualityTag: pu.qualityTag || 'B站音频', videoTitle: videoTitle, owner: ownerName };
+    return { bvid: bvid, cid: cid, page: Number(pg.page) || Number(page) || 1, part: String(pg.part || ''), title: title, artist: artist, cover: cover, duration: Number(pg.duration) || 0, url: pu.url, urls: pu.urls || [pu.url], qualityTag: pu.qualityTag || 'B站音频', videoTitle: videoTitle, owner: ownerName, desc: videoDesc, tname: tname };
   }
   async function importBilibili(target, setStatus) {
     let info;
     try { info = await biliResolveAudio(target.bvid, target.page || 1); } catch (e) { const msg = String((e && e.message) || e || ''); if (/^BILI_HTTP_/.test(msg)) throw new Error('B 站接口暂时拒绝请求（' + msg.replace('BILI_HTTP_', 'HTTP ') + '），请稍后重试'); throw e; }
-    const bili = { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, title: info.title, artist: info.artist, coverUrl: info.cover, duration: info.duration, url: info.url, urls: info.urls || [info.url], qualityTag: info.qualityTag, urlAt: Date.now(), videoTitle: info.videoTitle || '', owner: info.owner || '' };
+    const bili = { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, title: info.title, artist: info.artist, coverUrl: info.cover, duration: info.duration, url: info.url, urls: info.urls || [info.url], qualityTag: info.qualityTag, urlAt: Date.now(), videoTitle: info.videoTitle || '', owner: info.owner || '', desc: info.desc || '', tname: info.tname || '' };
     const cand = {
       source: 'bilibili', sourceId: info.bvid + ':' + info.cid, title: info.title, artist: info.artist,
       album: '哔哩哔哩 · ' + info.bvid, coverUrl: info.cover, duration: info.duration,
@@ -6541,15 +6650,21 @@
     } catch (_) {}
     const t = existingBili || candToTrack(cand, biliId);
     if (t) {
+      // V1.5.17：已经通过歌词匹配回写过真实歌名/歌手的曲目，重复导入时不要把标题又覆盖回「1080P 高清 / 哔哩哔哩」
+      const keepAutoMatched = !!(existingBili && existingBili.lyricMatch && existingBili.lyricMatch.exactTitle && existingBili.lyricMatch.parsedTitle);
+      if (keepAutoMatched) {
+        bili.title = existingBili.title || bili.title;
+        bili.artist = existingBili.artist || bili.artist;
+      }
       t.bili = bili; t.source = 'bilibili'; t.sourceName = '哔哩哔哩';
       // 重新导入同一分 P 时顺便把旧版带【4K…】装饰的标题更新成真正的歌名
-      if (info.title) t.title = info.title;
-      if (info.artist) t.artist = info.artist;
+      if (info.title && !keepAutoMatched) t.title = info.title;
+      if (info.artist && !keepAutoMatched) t.artist = info.artist;
       t.duration = Number(info.duration) || t.duration || 0;
       t.audioUrl = info.url; t.qualityTag = cand.qualityTag; t._qualityWant = state.quality; t._resolvedAt = Date.now();
       const c = (t.candidates || []).find((x) => x.source === 'bilibili');
       if (c) {
-        c.bili = bili; c.title = info.title; c.artist = info.artist; c.duration = Number(info.duration) || c.duration || 0;
+        c.bili = bili; c.title = t.title; c.artist = t.artist; c.duration = Number(info.duration) || c.duration || 0;
         c.audioUrl = info.url; c.qualityTag = cand.qualityTag;
         c.meta = Object.assign({}, c.meta || {}, { bvid: info.bvid, cid: info.cid, page: info.page, part: info.part, urls: info.urls || [info.url], urlAt: Date.now(), bili: bili });
       }
@@ -7320,7 +7435,7 @@
   }
   async function importMp4Files(files, targetIsFav, targetPl, setStatus) {
     const LM = localMediaLib();
-    const out = { added: 0, matched: 0, unmatched: 0, failed: 0, saved: 0 };
+    const out = { added: 0, matched: 0, unmatched: 0, failed: 0, saved: 0, lyricsMatched: 0 };
     if (!LM) return out;
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -7374,11 +7489,17 @@
       if (match) out.matched++; else out.unmatched++;
       const saved = await saveLocalTrackToStore(track, file);
       if (saved) out.saved++;
+      // V1.5.17：MP4 导入后自动匹配歌词
+      if (setStatus) setStatus('正在为 MP4 匹配歌词（' + (i + 1) + '/' + files.length + '）：' + track.title + '…');
+      let lyricRes = null;
+      try { lyricRes = await autoMatchLyricsForTrack(track, { silent: true }); } catch (_) { lyricRes = null; }
+      if (lyricRes && lyricRes.ok) out.lyricsMatched++;
       if (setStatus) {
         const srcNames = [];
         (track.candidates || []).forEach((c) => { const nm = S.SOURCE_LABELS[c.source] || c.source; if (srcNames.indexOf(nm) < 0) srcNames.push(nm); });
         setStatus('已处理 ' + (i + 1) + '/' + files.length + '：' + track.title + ' - ' + track.artist +
-          (match ? ('（已匹配 ' + srcNames.join('/') + ' 评论）') : '（未自动匹配，可在评论区手动匹配）'));
+          (match ? ('（已匹配 ' + srcNames.join('/') + ' 评论）') : '（未自动匹配，可在评论区手动匹配）') +
+          (lyricRes && lyricRes.ok ? '，歌词已匹配' : ''));
       }
     }
     return out;
@@ -7413,13 +7534,15 @@
       let addedTotal = 0;
       let parsedCount = 0;
       let mp4Summary = '';
+      let importedTracks = [];
       if (mp4Files.length && mp4Allowed) {
         el.import_status.textContent = '正在读取 MP4 文件…';
         const st = await importMp4Files(mp4Files, targetIsFav, targetPl, (msg) => { el.import_status.textContent = msg; });
         addedTotal += st.added;
         if (st.added) {
           mp4Summary = 'MP4 ' + st.added + ' 个（' + (st.matched ? '已匹配歌曲 ' + st.matched + ' 个' : '未匹配到歌曲') +
-            (st.unmatched ? '，未匹配 ' + st.unmatched + ' 个' : '') + '）';
+            (st.unmatched ? '，未匹配 ' + st.unmatched + ' 个' : '') +
+            (st.lyricsMatched ? '，歌词已匹配 ' + st.lyricsMatched + ' 个' : '') + '）';
           if (st.saved < st.added) mp4Summary += '；部分文件无法离线保存，本次打开可用';
         }
         state._importMp4Files = [];
@@ -7429,6 +7552,7 @@
         el.import_status.textContent = '正在解析…';
         const tracks = await parseImportInput(raw, (msg) => { el.import_status.textContent = msg; });
         parsedCount = tracks.length;
+        importedTracks = tracks.slice();
         if (!tracks.length && !addedTotal) throw new Error('没有解析到有效曲目');
         const importedIds = [];
         tracks.forEach((t) => {
@@ -7445,21 +7569,43 @@
       // V1.5.5：重复导入同一条 B 站链接时不再报「没有导入到新曲目」，而是提示已存在并刷新音频/缓存
       if (!addedTotal) {
         if (raw && parsedCount > 0) {
-          el.import_status.textContent = '这首歌已经在「' + where + '」中，已刷新 B 站音频';
-          toast('已在「' + where + '」中，已刷新音频');
+          // V1.5.17：重复导入 B 站链接时也补一次自动歌词匹配（旧曲目可能还没匹配过）
+          let dupLyricNote = '';
+          if (importedTracks.length) {
+            const ar = await autoMatchImportedLyrics(importedTracks, { onProgress: (msg) => { el.import_status.textContent = msg; } });
+            if (ar.matched) {
+              const mt = (ar.results.find((r) => r && r.res && r.res.ok) || {}).track;
+              dupLyricNote = '；已自动匹配歌词' + (mt && mt.title ? ('：' + mt.title + (mt.artist ? ' - ' + mt.artist : '')) : '');
+            }
+          }
+          el.import_status.textContent = '这首歌已经在「' + where + '」中，已刷新 B 站音频' + dupLyricNote;
+          toast('已在「' + where + '」中，已刷新音频' + (dupLyricNote ? '，并匹配歌词' : ''));
           if (state.pdState && el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) renderPlaylistDetail();
           renderMine();
           refreshLikeUI(state.currentTrackId);
           schedulePersist();
           setTimeout(() => {
             if (!el.modal_import.classList.contains('hidden')) closeModal('modal-import');
-          }, 1400);
+          }, 1600);
           return;
         }
         throw new Error('没有导入到新曲目');
       }
-      el.import_status.textContent = '成功导入 ' + addedTotal + ' 首到「' + where + '」' + (mp4Summary ? '：' + mp4Summary : '');
-      toast('已导入 ' + addedTotal + ' 首到「' + where + '」');
+      // V1.5.17：导入完成后自动识别 B 站歌名/歌手并匹配歌词
+      let lyricNote = '';
+      if (importedTracks.length) {
+        const ar = await autoMatchImportedLyrics(importedTracks, { onProgress: (msg) => { el.import_status.textContent = msg; } });
+        if (ar.total > 0) {
+          if (ar.matched) {
+            const mt = (ar.results.find((r) => r && r.res && r.res.ok) || {}).track;
+            lyricNote = '；已自动匹配歌词' + (mt && mt.title ? ('：' + mt.title + (mt.artist ? ' - ' + mt.artist : '')) : '');
+          } else {
+            lyricNote = '；暂未匹配到歌词';
+          }
+        }
+      }
+      el.import_status.textContent = '成功导入 ' + addedTotal + ' 首到「' + where + '」' + (mp4Summary ? '：' + mp4Summary : '') + lyricNote;
+      toast('已导入 ' + addedTotal + ' 首到「' + where + '」' + (lyricNote ? (lyricNote.indexOf('已自动匹配') >= 0 ? '，已自动匹配歌词' : '，暂未匹配到歌词') : ''));
       if (state.pdState && el.playlist_detail && !el.playlist_detail.classList.contains('hidden')) renderPlaylistDetail();
       renderMine();
       refreshLikeUI(state.currentTrackId);
@@ -7480,19 +7626,31 @@
   function onLocalFilesPicked(e) {
     const files = Array.prototype.slice.call(e.target.files || []);
     if (!files.length) return;
+    const addedTracks = [];
     files.forEach((file, i) => {
       let url = '';
       try { url = URL.createObjectURL(file); } catch (_) { return; }
       const title = String(file.name || '本地音乐').replace(/\.[^.]+$/, '');
-      state.localTracks.push({
+      const track = {
         id: 'local:' + Date.now().toString(36) + ':' + i + ':' + Math.floor(Math.random() * 1e4).toString(36),
         title, artist: '本地音乐', subtitle: '', coverUrl: '', duration: 0,
-        isLocal: true, audioUrl: url
-      });
+        isLocal: true, audioUrl: url, lyrics: [], lyricsState: ''
+      };
+      state.localTracks.push(track);
+      addedTracks.push(track);
     });
     e.target.value = '';
     toast('已添加 ' + files.length + ' 首本地音乐');
     renderMine();
+    // V1.5.17：本地歌曲导入后自动匹配歌词
+    if (addedTracks.length) {
+      setTimeout(() => {
+        autoMatchImportedLyrics(addedTracks, {}).then((r) => {
+          if (r && r.matched) { try { toast('已自动匹配歌词 ' + r.matched + ' 首'); } catch (_) {} }
+          try { renderMine(); } catch (_) {}
+        }).catch(() => {});
+      }, 80);
+    }
   }
 
   // =========================================================================

@@ -2088,7 +2088,7 @@
   function isPlaceholderLyricArtist(artist) {
     const k = foldText(artist);
     if (!k) return true;
-    return /^(哔哩哔哩|bilibili|未知歌手|未知|unknown|unknownartist|variousartists|群星|佚名|网络歌手|翻唱|音乐|music)$/.test(k);
+    return /^(哔哩哔哩|bilibili|未知歌手|未知|unknown|unknownartist|variousartists|群星|佚名|网络歌手|翻唱|音乐|music|本地视频|本地音乐|本地歌曲|本机音乐|本地文件)$/.test(k);
   }
 
   // 判断歌词是不是「纯音乐，请欣赏」「作曲：xxx」这种不能当正文歌词的内容
@@ -2320,14 +2320,281 @@
     return null;
   }
 
+  // ===========================================================================
+  // V1.5.17：B 站导入曲目自动识别歌名/歌手，并优先从网易云匹配歌词
+  // 解决两类常见问题：
+  // 1) 分 P 标题是「高清 / 1080P / P1」，真正歌名只在视频标题里；
+  // 2) 标题是「歌名 - UP主 / 翻唱者」，严格歌手匹配会拒绝网易云原曲歌词。
+  // ===========================================================================
+  function biliStripNoise(s) {
+    let x = String(s || '').replace(/\s+/g, ' ').trim();
+    if (!x) return '';
+    // 保留书名号里的歌名，去掉【4K修复】【MV】这类装饰
+    x = x.replace(/[【\[]([^】\]]{0,90})[】\]]/g, function (m, inner) {
+      const t = String(inner || '').trim();
+      if (!t) return ' ';
+      if (/(?:4k|8k|hi-?res|1080|720|2160|60fps|杜比|全景声|修复|高清|超清|官方|mv|歌词|动态|无损|高音质|完整|纯享|live|现场|字幕|中字)/i.test(t)) return ' ';
+      return ' ' + t + ' ';
+    });
+    x = x.replace(/[\(（]([^()（）]{0,60})[\)）]/g, function (m, inner) {
+      const t = String(inner || '').trim();
+      if (/(?:official|mv|video|audio|lyric|visualizer|4k|8k|1080p|720p|hd|高清|修复|完整|纯享|动态|歌词|伴奏|纯音乐|live|现场)/i.test(t)) return ' ';
+      return m;
+    });
+    x = x.replace(/《([^《》]{1,80})》/g, ' $1 ');
+    x = x.replace(/\b(?:official\s*(?:mv|video|audio)?|music\s*video|lyric\s*video|visualizer|audio|mv|4k|8k|1080p|720p|2160p|60fps|hi-?res|flac|full\s*version|hd)\b/ig, ' ');
+    x = x.replace(/(?:官方(?:MV|视频)?|高清(?:版)?|超清|4K修复|4K|8K|完整版|纯享版?|无损|高音质|音质增强|修复版?|动态歌词|歌词版|歌词|现场版?|演唱会版?|字幕版?|中字|双语字幕)/g, ' ');
+    x = x.replace(/^[\s\-–—|丨·:：]+|[\s\-–—|丨·:：]+$/g, '');
+    x = x.replace(/\s+/g, ' ').trim();
+    return x;
+  }
+
+  function biliTitleCandidates(track) {
+    const out = [];
+    const strong = [];
+    const add = function (v, isStrong) {
+      let x = String(v || '').replace(/\s+/g, ' ').trim().replace(/^[\s\-–—|丨·:：]+|[\s\-–—|丨·:：]+$/g, '');
+      if (!x || x.length > 80) return;
+      if (/^(?:哔哩哔哩|bilibili|未知.*|高清|超清|4k|8k|1080p|720p|2160p|mv|视频|音乐|现场|live|完整版|纯享版?|动态歌词|歌词版?|伴奏|纯音乐|[Pp]\d+|第?\d+[Pp]?)$/i.test(x)) return;
+      if (isStrong && strong.indexOf(x) < 0) strong.push(x);
+      if (out.indexOf(x) < 0) out.push(x);
+    };
+    const addWithVariants = function (raw) {
+      const r = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!r) return;
+      // 1) 《…》里的歌名优先
+      let m; const bookRe = /《([^《》]{1,80})》/g;
+      while ((m = bookRe.exec(r))) {
+        const inner = String(m[1] || '').trim();
+        add(inner, true);
+        lyricTitleVariants(inner).forEach(function (v) { add(v, true); });
+      }
+      // 2) 原始标题 + 去装饰标题
+      lyricTitleVariants(r).forEach(function (v) { add(v); const c = biliStripNoise(v); if (c) add(c); });
+      const cleaned = biliStripNoise(r);
+      if (cleaned) {
+        add(cleaned);
+        const dash = cleaned.match(/^(.{1,60}?)\s*[-–—]\s*(.{1,40})$/);
+        if (dash) { add(dash[1]); add(dash[2]); }
+      }
+      // 3) 把《歌名》去掉后的剩余部分（可能只有歌手名，不作为标题加入）
+    };
+    addWithVariants(track && track.title);
+    const b = (track && track.bili) || {};
+    addWithVariants(b.part);
+    addWithVariants(b.videoTitle);
+    addWithVariants(b.title);
+    const desc = String(b.desc || '');
+    if (desc) {
+      let mm; let count = 0;
+      const hintRe = /(?:BGM|背景音乐|歌曲|歌名|曲名|音乐|Music|Song)\s*[:：]\s*([^\n\r#]{1,60})/ig;
+      while ((mm = hintRe.exec(desc)) && count < 2) { addWithVariants(mm[1]); count++; }
+      const bookRe2 = /《([^《》]{1,80})》/g; count = 0;
+      while ((mm = bookRe2.exec(desc)) && count < 3) { addWithVariants(mm[1]); count++; }
+    }
+    const merged = strong.concat(out.filter(function (x) { return strong.indexOf(x) < 0; }));
+    return merged.slice(0, 10);
+  }
+
+  function biliArtistCandidates(track, titleCands) {
+    const out = [];
+    const add = function (v) {
+      let x = String(v || '').replace(/\s+/g, ' ').trim();
+      if (!x) return;
+      x = x.replace(/[【\[][^】\]]{0,80}[】\]]/g, ' ').replace(/[\(（][^()（）]{0,60}[\)）]/g, ' ').trim();
+      x = x.replace(/(?:官方(?:MV|视频)?|高清|超清|修复|4K|8K|完整版|纯享版?|动态歌词|歌词版?|现场版?|演唱会版?|字幕|中字|MV)/ig, ' ');
+      x = x.replace(/^[\s\-–—|丨·:：]+|[\s\-–—|丨·:：]+$/g, '').replace(/\s+/g, ' ').trim();
+      if (!x || x.length > 40) return;
+      if (isPlaceholderLyricArtist(x)) return;
+      if (out.indexOf(x) < 0) out.push(x);
+    };
+    const b = (track && track.bili) || {};
+    const texts = [b.part, b.videoTitle, track && track.title, b.desc].filter(Boolean).map(String);
+    const titleKeys = (titleCands || []).map(function (t) { return foldText(t); }).filter(Boolean);
+    const isTitleText = function (x) {
+      const k = foldText(x);
+      if (!k) return false;
+      for (let i = 0; i < titleKeys.length; i++) {
+        if (k === titleKeys[i]) return true;
+      }
+      return false;
+    };
+    texts.forEach(function (raw) {
+      let m; let count = 0;
+      const creditRe = /(?:歌手|演唱者?|原唱|Artist|Vocals?|Singer)\s*[:：]\s*([^\n\r/|]{1,40})/ig;
+      while ((m = creditRe.exec(raw)) && count < 2) { add(m[1]); count++; }
+      // 「周杰伦《晴天》」「《晴天》- 周杰伦」
+      let descClean = String(raw).replace(/(?:BGM|背景音乐|歌曲|歌名|曲名|音乐|Music|Song)\s*[:：]\s*/ig, ' ');
+      const bookRe = /《([^《》]{1,80})》/g;
+      while ((m = bookRe.exec(descClean))) {
+        const before = biliStripNoise(descClean.slice(0, m.index));
+        if (before && before.length <= 30 && !isTitleText(before)) {
+          const seg = before.split(/[\s,，]+/).filter(Boolean).pop() || before;
+          if (seg && !isTitleText(seg)) add(seg);
+        }
+        const tail = descClean.slice(m.index + m[0].length).replace(/^[\s\-–—|丨·:：]+/, '').split(/[|｜\n\r（(【[]/)[0];
+        const after = biliStripNoise(tail);
+        if (after && after.length <= 30 && !isTitleText(after)) add(after);
+      }
+      const cleaned = biliStripNoise(raw);
+      const dash = cleaned.match(/^(.{1,60}?)\s*[-–—]\s*(.{1,40})$/);
+      if (dash) {
+        const left = dash[1].trim(), right = dash[2].trim();
+        if (isTitleText(left) && !isTitleText(right)) add(right);
+        else if (isTitleText(right) && !isTitleText(left)) add(left);
+      }
+    });
+    if (track && !isPlaceholderLyricArtist(track.artist)) add(track.artist);
+    return out.slice(0, 5);
+  }
+
+  function biliLyricHitScore(track, hit, titleCands, artistCands) {
+    if (!hit || !hit.title) return null;
+    const hitText = [hit.title || '', hit.album || ''].join(' ');
+    const hitGroups = versionGroupsOf(hitText);
+    const targetText = [track && track.title || '', track && track.bili && track.bili.part || '', track && track.bili && track.bili.videoTitle || ''].join(' ');
+    const targetGroups = versionGroupsOf(targetText);
+    const hardGroups = ['instrumental', 'cover', 'remix', 'demo', 'speed', 'medley'];
+    for (let i = 0; i < hitGroups.length; i++) {
+      if (hardGroups.indexOf(hitGroups[i]) >= 0 && targetGroups.indexOf(hitGroups[i]) < 0) return null;
+    }
+    let best = null;
+    (titleCands || []).forEach(function (t) {
+      const tm = titleMatchResult(t, hit.title);
+      if (!tm.ok) return;
+      const cand = { t: t, tm: tm };
+      cand._key = tm.score * 1000 - t.length;
+      if (!best || cand._key > best._key) best = cand;
+    });
+    if (!best) return null;
+    let artistMatched = false, artistScore = 0;
+    (artistCands || []).forEach(function (a) {
+      const am = artistMatchResult(a, hit.artist || '');
+      if (am.ok) { artistMatched = true; artistScore = Math.max(artistScore, Number(am.score) || 0); }
+    });
+    if (!best.tm.exact && !artistMatched) return null;
+    const td = durationSec(track && track.duration);
+    const cd = durationSec(hit.duration);
+    let dDiff = 0;
+    if (td > 0 && cd > 0) {
+      dDiff = Math.abs(td - cd);
+      // 视频时长常包含片头/片尾/字幕；歌手已知可放宽，未知时收紧
+      if (!artistMatched && dDiff > 45) return null;
+      if (artistMatched && dDiff > 150) return null;
+    }
+    const durationScore = dDiff <= 5 ? 15 : (dDiff <= 20 ? 8 : (dDiff <= 60 ? 3 : 0));
+    const targetSig = versionSignatureOf((best.t || '') + ' ' + (track && track.bili && track.bili.part || ''));
+    const candSig = versionSignatureOf((hit.title || '') + ' ' + (hit.album || ''));
+    const versionBonus = targetSig && targetSig === candSig ? 10 : 0;
+    const score = best.tm.score + (artistMatched ? (artistScore || 55) : ((artistCands || []).length ? -15 : 0)) + durationScore + versionBonus;
+    return { score: score, title: best.t, exactTitle: !!best.tm.exact, artistMatched: artistMatched, durationDiff: dDiff };
+  }
+
+  const _biliSearchCache = {};
+  async function biliSearchNeteaseCached(q, limit) {
+    const key = String(q || '').toLowerCase();
+    const now = Date.now();
+    if (_biliSearchCache[key] && (now - _biliSearchCache[key].at) < 5 * 60 * 1000) {
+      return _biliSearchCache[key].rows;
+    }
+    let rows = [];
+    try { rows = await searchNetease(q, limit || 10); } catch (_) { rows = []; }
+    if (rows && rows.length) {
+      _biliSearchCache[key] = { at: now, rows: rows };
+      const keys = Object.keys(_biliSearchCache);
+      if (keys.length > 30) {
+        keys.sort(function (a, b) { return (_biliSearchCache[a].at || 0) - (_biliSearchCache[b].at || 0); });
+        for (let i = 0; i < keys.length - 30; i++) delete _biliSearchCache[keys[i]];
+      }
+    }
+    return rows || [];
+  }
+
+  async function fetchLyricsForBiliTrack(track) {
+    if (!track) return null;
+    const titleCands = biliTitleCandidates(track);
+    if (!titleCands.length) return null;
+    const artistCands = biliArtistCandidates(track, titleCands);
+    const queries = [];
+    const seenQ = new Set();
+    const addQ = function (q) {
+      q = String(q || '').replace(/\s+/g, ' ').trim();
+      if (!q) return;
+      const k = q.toLowerCase();
+      if (seenQ.has(k)) return;
+      seenQ.add(k); queries.push(q);
+    };
+    const topTitles = titleCands.slice(0, 4);
+    // 先「歌名 + 识别出的歌手」，再「歌名」兜底
+    topTitles.slice(0, 3).forEach(function (t) {
+      artistCands.slice(0, 2).forEach(function (a) {
+        if (foldText(a) !== foldText(t)) addQ(t + ' ' + a);
+      });
+    });
+    topTitles.slice(0, 4).forEach(function (t) { addQ(t); });
+
+    const tried = new Set();
+    let triedCount = 0;
+    const startedAt = Date.now();
+    for (let qi = 0; qi < Math.min(5, queries.length) && triedCount < 4; qi++) {
+      if (Date.now() - startedAt > 8000) break;
+      let hits = [];
+      try { hits = await withTimeout(biliSearchNeteaseCached(queries[qi], 10), 5000, 'biliSearch'); } catch (_) { hits = []; }
+      const scored = [];
+      (hits || []).forEach(function (h) {
+        if (!h || !h.sourceId) return;
+        const hid = String(h.sourceId);
+        if (tried.has(hid)) return;
+        const m = biliLyricHitScore(track, h, titleCands, artistCands);
+        if (!m) return;
+        scored.push({ h: h, m: m });
+      });
+      scored.sort(function (a, b) {
+        return (b.m.score - a.m.score) || ((a.m.durationDiff || 0) - (b.m.durationDiff || 0));
+      });
+      for (let i = 0; i < scored.length && i < 2 && triedCount < 4; i++) {
+        const h = scored[i].h;
+        const hid = String(h.sourceId);
+        if (tried.has(hid)) continue;
+        tried.add(hid); triedCount++;
+        let rawObj = null;
+        try { rawObj = await withTimeout(fetchLyricsNeteaseByCand(h), 5000, 'biliLyric'); } catch (_) { rawObj = null; }
+        const raw = rawObj && rawObj.lrc || '';
+        const v = parseValidatedLyrics(raw, { title: h.title || track.title, artist: h.artist || track.artist, duration: h.duration || track.duration });
+        if (!v) continue;
+        let lines = v.lines;
+        if (rawObj && rawObj.tlyric) {
+          try { lines = alignTranslation(lines, rawObj.tlyric); } catch (_) {}
+        }
+        return {
+          lines: lines, state: v.state, _source: 'netease',
+          _matchedTitle: h.title || '', _matchedArtist: h.artist || '',
+          _matchedId: hid, _matchedCover: h.coverUrl || '',
+          _matchedDuration: h.duration || 0, _matchedScore: scored[i].m.score,
+          _matchedExactTitle: !!scored[i].m.exactTitle, _matchedArtistMatched: !!scored[i].m.artistMatched,
+          _parsedTitle: titleCands[0] || track.title || '', _parsedArtist: artistCands[0] || ''
+        };
+      }
+      // 这一条查询已经有高分完全匹配，但歌词内容校验没过，继续下一条查询
+    }
+    return null;
+  }
+
   async function fetchLyricsForTrack(track) {
     if (!track) return { lines: [], state: 'none' };
-    if (track.isLocal && !(Array.isArray(track.candidates) && track.candidates.length)) return { lines: [], state: 'none' };
     const cands = Array.isArray(track.candidates) ? track.candidates : [];
     const mainArtist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
     // V1.5.4：B 站导入的曲目只认 B 站音频，歌词按「歌名 + 歌手 / 视频分 P 标题」多源严格匹配
     const isBiliTrack = !!(track.bili || track.source === 'bilibili');
     const usableCands = isBiliTrack ? cands.filter(c => c && c.source === 'bilibili') : cands;
+
+    // V1.5.17：B 站曲目先用「分 P + 视频标题 + 简介」识别歌名/歌手，再优先搜网易云歌词
+    if (isBiliTrack) {
+      try {
+        const biliRes = await fetchLyricsForBiliTrack(track);
+        if (biliRes) return biliRes;
+      } catch (_) {}
+    }
 
     // 1) 汽水：resolve 时通常已带逐句歌词
     if (track.lyrics && track.lyrics.length) {
@@ -2402,7 +2669,7 @@
     searchQishui, searchQishuiOpen, searchNetease, searchQQ, searchKuwo, searchKugou,
     searchSource, searchAllMerged, dedupeAndMerge,
     resolveCandidate, resolveQishui, resolveNetease, resolveQQ, resolveKuwo, resolveKugou,
-    expandCandidates, fetchLyricsForTrack, lyricContentCheck, fetchQishuiShare, neteaseCover, fetchQishuiSeoTrack,
+    expandCandidates, fetchLyricsForTrack, fetchLyricsForBiliTrack, lyricContentCheck, fetchQishuiShare, neteaseCover, fetchQishuiSeoTrack,
     // V1.0.4 新增：音频直链体检 / 汽水分享页解析 / 汽水歌单分享页解析
     probeAudioUrl, parseQishuiRouterData, qishuiPlaylistShareDetail, qishuiPlaylistShareFromHtml, qishuiShareTrackToCand,
     // V1.0.3 新增
