@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.8 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.5.9 · app.js（歌词/音源版本隔离 + 自动音轨同步阈值校准 + Folia 风格四主题歌词舞台）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.8';
-  const APP_VERSION_CODE = 10508;
+  const APP_VERSION = '1.5.9';
+  const APP_VERSION_CODE = 10509;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -439,7 +439,7 @@
       qualityTag: t.qualityTag || '', preview: !!t.preview,
       isVideo: !!t.isVideo, videoUrl: t.videoUrl || '',
       bili: t.bili || null, biliCacheId: t.biliCacheId || '', biliCacheAt: t.biliCacheAt || 0, biliCacheSize: t.biliCacheSize || 0, biliNativeSaved: !!t.biliNativeSaved,
-      audioUrl: t.audioUrl || '', _qualityWant: t._qualityWant || '', _resolvedAt: t._resolvedAt || 0
+      audioUrl: t.audioUrl || '', _qualityWant: t._qualityWant || '', _resolvedAt: t._resolvedAt || 0, _idv: t._idv || 0
     };
   }
   function buildUserCore() {
@@ -635,7 +635,8 @@
         activeCandidateIndex: t.activeCandidateIndex || 0,
         qualityTag: t.qualityTag || '', preview: !!t.preview,
         isVideo: !!t.isVideo, videoUrl: t.videoUrl || '',
-        bili: t.bili || null, biliCacheId: t.biliCacheId || '', biliCacheAt: t.biliCacheAt || 0, biliCacheSize: t.biliCacheSize || 0, biliNativeSaved: !!t.biliNativeSaved
+        bili: t.bili || null, biliCacheId: t.biliCacheId || '', biliCacheAt: t.biliCacheAt || 0, biliCacheSize: t.biliCacheSize || 0, biliNativeSaved: !!t.biliNativeSaved,
+        _idv: t._idv || 0
       };
     });
     return out;
@@ -809,10 +810,43 @@
     const sr = (state.searchResults || []).find((t) => t && t.id === id);
     return sr || null;
   }
+  // V1.5.9：判断两条记录是不是同一版本（Live / 加速版 / 伴奏 / 粤语版等不能互相并档）
+  function remoteTrackVersionKey(t) {
+    try {
+      if (t && t.title && S.trackId) return S.trackId(t.title, t.artist || '', t.album || t.subtitle || '');
+    } catch (_) {}
+    return '';
+  }
+  function sameRemoteTrackVersion(a, b) {
+    if (!a || !b) return false;
+    // B 站音频使用独立 id（bili:bvid:cid），保持原有合并逻辑
+    if (a.bili || b.bili) return true;
+    const ka = remoteTrackVersionKey(a), kb = remoteTrackVersionKey(b);
+    if (ka && kb && ka !== kb) return false;
+    try {
+      if (S.versionSignatureOf) {
+        const sa = S.versionSignatureOf([a.title || '', a.album || a.subtitle || ''].join(' '));
+        const sb = S.versionSignatureOf([b.title || '', b.album || b.subtitle || ''].join(' '));
+        if (sa !== sb) return false;
+      }
+    } catch (_) {}
+    return true;
+  }
   // 把曲目并入 state.remote，并让 state.remote[id] 与传入对象保持同一引用
   function registerRemote(track) {
     if (!track || !track.id || track.isLocal) return track;
-    const existing = state.remote[track.id];
+    let existing = state.remote[track.id];
+    if (existing && existing !== track) {
+      const isBili = !!(track.bili || existing.bili);
+      // V1.5.9：旧版（_idv !== 2）的非 B 站记录可能因版本 id 冲突混入了别的版本的歌词/音源，
+      // 同版本也先丢弃旧缓存，改用当前正确版本重新解析；B 站缓存不要动。
+      const legacyContaminated = !isBili && existing._idv !== 2;
+      const compatible = sameRemoteTrackVersion(track, existing);
+      if (!compatible || legacyContaminated) {
+        delete state.remote[track.id];
+        existing = null;
+      }
+    }
     if (existing && existing !== track) {
       Object.keys(existing).forEach((k) => {
         const v = track[k];
@@ -820,7 +854,10 @@
       });
       if (Array.isArray(existing.candidates) && existing.candidates.length) {
         if (!Array.isArray(track.candidates)) track.candidates = [];
-        existing.candidates.forEach((c) => { if (!track.candidates.some((x) => x.source === c.source)) track.candidates.push(c); });
+        existing.candidates.forEach((c) => {
+          if (!c || !sameRemoteTrackVersion(track, c)) return;
+          if (!track.candidates.some((x) => x.source === c.source)) track.candidates.push(c);
+        });
       }
       if ((!track.lyrics || !track.lyrics.length) && existing.lyrics && existing.lyrics.length) {
         track.lyrics = existing.lyrics; track.lyricsState = existing.lyricsState;
@@ -831,6 +868,7 @@
         track._qualityWant = existing._qualityWant; track._resolvedAt = existing._resolvedAt;
       }
     }
+    track._idv = 2;
     state.remote[track.id] = track;
     return track;
   }
@@ -1642,7 +1680,8 @@
   // 通过真实音频的「人声中心声道占比 + 人声段/伴奏空隙对比」估计整首歌词偏移量，
   // 让歌词时间轴自动贴合当前正在播放的音轨；检测结果按曲目持久化。
   // =========================================================================
-  const LYRIC_SYNC_KEY = 'suiting-lyric-sync-v1';
+  const LYRIC_SYNC_KEY = 'suiting-lyric-sync-v2';
+  const LYRIC_SYNC_LEGACY_KEY = 'suiting-lyric-sync-v1';
   const LYRIC_SYNC_SKIP_MS = 7 * 24 * 3600 * 1000;
   let _lyricSyncMap = null;
   let _lyricSyncToastAt = 0;
@@ -1656,26 +1695,47 @@
     const f = ls[0] || {}, l = ls[ls.length - 1] || {};
     return ls.length + '|' + (Number(f.t) || 0).toFixed(2) + '|' + (Number(l.t) || 0).toFixed(2) + '|' + String(f.text || '').slice(0, 16);
   }
+  function _readLyricSyncRec(rec) {
+    if (!rec || !isFinite(Number(rec.shift))) return null;
+    return {
+      shift: Math.max(-30, Math.min(30, Number(rec.shift) || 0)),
+      at: Number(rec.at) || 0,
+      hash: String(rec.hash || ''),
+      conf: Number(rec.conf) || 0,
+      rawShift: Number(rec.rawShift) || 0,
+      auto: rec.auto !== false
+    };
+  }
   function getLyricSyncMap() {
     if (_lyricSyncMap) return _lyricSyncMap;
     _lyricSyncMap = {};
+    let hasV2 = false;
     try {
-      const raw = JSON.parse(localStorage.getItem(LYRIC_SYNC_KEY) || '{}');
+      const txt = localStorage.getItem(LYRIC_SYNC_KEY);
+      hasV2 = txt !== null;
+      const raw = JSON.parse(txt || '{}');
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
         Object.keys(raw).forEach((id) => {
-          const rec = raw[id];
-          if (!rec || !isFinite(Number(rec.shift))) return;
-          _lyricSyncMap[id] = {
-            shift: Math.max(-30, Math.min(30, Number(rec.shift) || 0)),
-            at: Number(rec.at) || 0,
-            hash: String(rec.hash || ''),
-            conf: Number(rec.conf) || 0,
-            rawShift: Number(rec.rawShift) || 0,
-            auto: rec.auto !== false
-          };
+          const rec = _readLyricSyncRec(raw[id]);
+          if (rec) _lyricSyncMap[id] = rec;
         });
       }
     } catch (_) { _lyricSyncMap = {}; }
+    // V1.5.9：旧版非 B 站曲目可能把不同版本混在同一个 id 下，自动同步结果不可信，升级后重算；
+    // 只迁移 B 站曲目（bili:...，Billie Jean / 战无不胜等不受版本冲突影响）和用户手动校准结果。
+    if (!hasV2) {
+      try {
+        const oldRaw = JSON.parse(localStorage.getItem(LYRIC_SYNC_LEGACY_KEY) || '{}');
+        if (oldRaw && typeof oldRaw === 'object' && !Array.isArray(oldRaw)) {
+          Object.keys(oldRaw).forEach((id) => {
+            const rec = _readLyricSyncRec(oldRaw[id]);
+            if (!rec) return;
+            if (String(id).indexOf('bili:') === 0 || rec.auto === false) _lyricSyncMap[id] = rec;
+          });
+        }
+        try { localStorage.setItem(LYRIC_SYNC_KEY, JSON.stringify(_lyricSyncMap)); } catch (_) {}
+      } catch (_) {}
+    }
     return _lyricSyncMap;
   }
   function saveLyricSyncMap() {
@@ -1957,8 +2017,11 @@
     const margin = fineV - secondV;
     const delta0 = fineV - score0;
     const atEdge = Math.abs(fineS) >= maxShift - 0.15;
-    const needMargin = (feat.stereo ? 0.03 : 0.045) + (atEdge ? 0.03 : 0);
-    const needDelta = (feat.stereo ? 0.055 : 0.085) + (atEdge ? 0.03 : 0);
+    // 收紧阈值：正常歌曲里偶然也有能量相似段（如 2 段式副歌），旧阈值 0.03/0.055 会把
+    // 对齐好的歌词误判成提前/延后 2~3 秒。实测真实整首偏移的 margin≥0.07、delta0≥0.11，
+    // 误判样本只有 margin 0.03~0.05 / delta0 0.05~0.10，这里取中间值区分。
+    const needMargin = (feat.stereo ? 0.055 : 0.07) + (atEdge ? 0.02 : 0);
+    const needDelta = (feat.stereo ? 0.095 : 0.13) + (atEdge ? 0.02 : 0);
     let accepted = fineV > 0.2 && margin >= needMargin && delta0 >= needDelta;
     let shift = fineS;
     if (Math.abs(fineS) < 0.35) { accepted = true; shift = 0; }
@@ -6017,7 +6080,7 @@
   function candToTrack(c, forcedId) {
     if (!c || !c.title) return null;
     if (S.isBadSourceText && (S.isBadSourceText(c.title) || S.isBadSourceText(c.artist))) return null;
-    let id = forcedId || S.trackId(c.title, c.artist);
+    let id = forcedId || S.trackId(c.title, c.artist, c.album || '');
     let existing = state.remote[id];
     // V1.5.4：来源隔离 —— B 站音频与汽水/网易云/QQ 音频即使歌名歌手相同也各自保留独立曲目，绝不互相合并/顶替
     if (existing && !forcedId) {
