@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.12';
-  const APP_VERSION_CODE = 10512;
+  const APP_VERSION = '1.5.13';
+  const APP_VERSION_CODE = 10513;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -128,6 +128,8 @@
     play: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>',
     playBig: '<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M7 5h3.5v14H7V5Zm6.5 0H17v14h-3.5V5Z"/></svg>',
+    playSm: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>',
+    pauseSm: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M7 5h3.5v14H7V5Zm6.5 0H17v14h-3.5V5Z"/></svg>',
     heart: '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="' + HEART_PATH + '"/></svg>',
     heartFill: '<svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="' + HEART_PATH + '"/></svg>',
     heartSm: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="' + HEART_PATH + '"/></svg>',
@@ -2440,6 +2442,27 @@
   let _nativeMediaSyncAt = 0;
   let _nativeMediaLastKey = '';
   let _nativeMediaTimer = 0;
+  let _nativeNotifChecked = false;
+  function ensureNativeMediaNotification() {
+    try {
+      if (!window.AndroidNative) return;
+      if (typeof window.AndroidNative.getMediaNotificationStatus === 'function') {
+        const st = String(window.AndroidNative.getMediaNotificationStatus() || '');
+        if (st === 'granted') { _nativeNotifChecked = true; return; }
+      }
+      if (_nativeNotifChecked) return;
+      if (typeof window.AndroidNative.ensureMediaNotificationPermission !== 'function') return;
+      const r = String(window.AndroidNative.ensureMediaNotificationPermission() || '');
+      _nativeNotifChecked = true;
+      if (r === 'requested') {
+        toast('请允许通知权限，通知栏才会显示播放控制');
+        setTimeout(() => { try { syncNativeMediaState(true); } catch (_) {} }, 1200);
+        setTimeout(() => { try { syncNativeMediaState(true); } catch (_) {} }, 3200);
+      } else if (r === 'settings') {
+        toast('请在通知设置中开启随听音乐通知，恢复通知栏播放控制');
+      }
+    } catch (_) {}
+  }
   function buildNativeMediaPayload() {
     const track = getTrack(state.currentTrackId);
     if (!track) return null;
@@ -2448,6 +2471,8 @@
     return {
       title: String(track.title || '未知歌曲'),
       artist: String(track.artist || ''),
+      cover: String(track.coverUrl || ''),
+      liked: isFav(track.id),
       playing: !!state.isPlaying,
       duration: Math.max(0, Math.round(dur * 1000)),
       position: Math.max(0, Math.round(cur * 1000))
@@ -2536,7 +2561,18 @@
     }
     const showTap = state.view === 'feed' && !!state.currentTrackId && !playing && !state._resolving && !state._resolvingVisible;
     if (el.feed_tap_play) el.feed_tap_play.classList.toggle('hidden', !showTap);
+    if (playing) { try { ensureNativeMediaNotification(); } catch (_) {} }
     try { syncNativeMediaState(true); } catch (_) {}
+    try { refreshRowPlayButtons(); } catch (_) {}
+  }
+
+  function refreshRowPlayButtons() {
+    document.querySelectorAll('[data-row-play]').forEach((btn) => {
+      const active = btn.dataset.rowPlay === state.currentTrackId && state.isPlaying;
+      btn.innerHTML = active ? ICONS.pauseSm : ICONS.playSm;
+      btn.classList.toggle('playing', active);
+      btn.setAttribute('aria-label', active ? '暂停' : '播放');
+    });
   }
 
   function updateMiniVisibility() {
@@ -2548,6 +2584,7 @@
     document.querySelectorAll('.track-row').forEach((r) => {
       r.classList.toggle('current', r.dataset.trackId === state.currentTrackId);
     });
+    try { refreshRowPlayButtons(); } catch (_) {}
   }
 
   function updateNowPlayingUI(track) {
@@ -3778,6 +3815,8 @@
       actions += '<button type="button" class="tr-btn' + (fav ? ' on' : '') + '" data-like-btn="' + esc(track.id) + '" aria-label="喜欢">' + (fav ? ICONS.heartSmFill : ICONS.heartSm) + '</button>';
     }
     const rankHtml = opts.rank ? '<span class="tr-rank' + (opts.rank <= 3 ? ' top' : '') + '">' + opts.rank + '</span>' : '';
+    const rowPlaying = isCur && state.isPlaying;
+    const playBtn = '<button type="button" class="tr-btn tr-play' + (rowPlaying ? ' playing' : '') + '" data-row-play="' + esc(track.id) + '" aria-label="' + (rowPlaying ? '暂停' : '播放') + '">' + (rowPlaying ? ICONS.pauseSm : ICONS.playSm) + '</button>';
     return '<div class="track-row' + (isCur ? ' current' : '') + '" data-track-id="' + esc(track.id) + '">' +
       rankHtml +
       '<div class="tr-cover">' + cover + '</div>' +
@@ -3787,7 +3826,7 @@
         dots +
       '</div>' +
       (dur ? '<span class="tr-dur">' + dur + '</span>' : '') +
-      '<div class="tr-actions">' + actions + '</div>' +
+      '<div class="tr-actions">' + actions + playBtn + '</div>' +
     '</div>';
   }
 
@@ -7548,6 +7587,24 @@
       }
       return;
     }
+    // V1.5.13：歌曲行右侧独立播放按钮（不跳转播放页，直接在列表里播放/暂停）
+    const rowPlay = t.closest('[data-row-play]');
+    if (rowPlay) {
+      e.stopPropagation();
+      const id = rowPlay.dataset.rowPlay;
+      const row = rowPlay.closest('.track-row');
+      const track = getTrack(id);
+      if (track) {
+        if (state.currentTrackId === id) {
+          togglePlay();
+        } else {
+          const q = row ? findRowQueue(row) : null;
+          playTrack(track, { queue: q, manual: true });
+        }
+        try { refreshRowPlayButtons(); } catch (_) {}
+      }
+      return;
+    }
     // 歌曲行点击
     const row = t.closest('.track-row');
     if (row && row.dataset.trackId) {
@@ -8254,6 +8311,11 @@
         if (a === 'next') { playNext(); return true; }
         if (a === 'prev') { playPrev(); return true; }
         if (a === 'toggle') { togglePlay(); return true; }
+        if (a === 'favorite') {
+          if (state.currentTrackId) toggleFavorite(state.currentTrackId);
+          try { syncNativeMediaState(true); } catch (_) {}
+          return true;
+        }
         if (a === 'play') { if (!state.isPlaying) togglePlay(); return true; }
         if (a === 'pause') { if (state.isPlaying) togglePlay(); return true; }
         if (a.indexOf('seek:') === 0) {
