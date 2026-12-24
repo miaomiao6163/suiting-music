@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.13';
-  const APP_VERSION_CODE = 10513;
+  const APP_VERSION = '1.5.14';
+  const APP_VERSION_CODE = 10514;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -5228,7 +5228,7 @@
   // V1.5.2：应用内高速下载（原生 8 线程分段 + 多线路实测选速 + 实时进度/速度 + 悬浮条 + 设置·我的下载）
   const UPDATE_META_KEY = 'suiting-update-dl-meta';
   let _updatePollTimer = 0;
-  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, error: '', mirrorList: [], mirrorIndex: 0, attemptAt: 0, lastProgressAt: 0, browserFallbackOpened: false, probing: false };
+  let _updateDl = { active: false, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: 0, engine: '', startedAt: 0, apkName: '', tag: '', url: '', downloaded: 0, total: 0, pct: 0, status: 0, installRequested: false, installError: '', error: '', mirrorList: [], mirrorIndex: 0, attemptAt: 0, lastProgressAt: 0, browserFallbackOpened: false, probing: false };
   function stopUpdatePolling() {
     if (_updatePollTimer) { clearInterval(_updatePollTimer); _updatePollTimer = 0; }
   }
@@ -5266,43 +5266,50 @@
       return parseUpdateNativeState(window.AndroidNative.getUpdateDownloadState());
     } catch (_) { return null; }
   }
-  // V1.5.12：安装器结果可感知 + 失败可恢复（不再静默吞掉 startActivity 失败）
+  // V1.5.14：安装器结果可感知 + 失败原因持久展示 + 不再静默吞异常
   function describeInstallError(res) {
     const r = String(res || '');
     if (r.indexOf('need_permission') >= 0) return '请在系统设置中允许「随听音乐」安装未知应用，返回后再点「打开安装包」';
     if (r.indexOf('missing') >= 0) return '安装包文件已不存在，请重新下载';
+    if (r.indexOf('bad_apk') >= 0) return '安装包校验失败，请重新下载';
     if (r.indexOf('uri') >= 0) return '安装包路径授权失败，请重新下载';
     if (r.indexOf('no_context') >= 0) return '应用上下文异常，请重试';
-    return '调起系统安装器失败，请再点一次「打开安装包」';
+    if (r.indexOf('start_') >= 0) return '系统安装器未能启动，请点「浏览器下载」直接安装';
+    if (r.indexOf('perm_') >= 0) return '安装权限检查失败，请点「浏览器下载」直接安装';
+    return '调起系统安装器失败，请再点一次「打开安装包」或点「浏览器下载」';
   }
   function requestNativeInstall(manual) {
+    if (!window.AndroidNative) return false;
+    let res = '';
     try {
-      if (window.AndroidNative) {
-        let res = '';
-        if (typeof window.AndroidNative.installUpdateWithResult === 'function') {
-          res = String(window.AndroidNative.installUpdateWithResult() || '');
-        } else if (typeof window.AndroidNative.installUpdate === 'function') {
-          window.AndroidNative.installUpdate();
-          res = 'ok';
-        } else return false;
-        if (res === 'ok') { _updateDl.installRequested = true; return true; }
-        _updateDl.installRequested = false;
-        if (res.indexOf('missing') >= 0) {
-          _updateDl.ready = false; _updateDl.complete = false; _updateDl.failed = true;
-          _updateDl.active = false; _updateDl.speed = 0; _updateDl.error = '安装包文件已不存在，请重新下载';
-          renderUpdateUI();
-          toast('安装包文件已不存在，请重新下载');
-          return false;
-        }
-        const msg = describeInstallError(res);
-        if (res.indexOf('need_permission') >= 0) {
-          toast(msg);
-        } else if (manual) {
-          toast(msg);
-        }
-        return false;
-      }
-    } catch (_) {}
+      if (typeof window.AndroidNative.installUpdateWithResult === 'function') {
+        res = String(window.AndroidNative.installUpdateWithResult() || '');
+      } else if (typeof window.AndroidNative.installUpdate === 'function') {
+        window.AndroidNative.installUpdate();
+        res = 'ok';
+      } else return false;
+    } catch (e) {
+      const em = '调起安装器异常：' + ((e && e.message) ? e.message : '未知错误');
+      _updateDl.installRequested = false;
+      _updateDl.installError = em;
+      renderUpdateUI();
+      if (manual) toast(em);
+      return false;
+    }
+    if (res === 'ok') { _updateDl.installRequested = true; _updateDl.installError = ''; renderUpdateUI(); return true; }
+    _updateDl.installRequested = false;
+    if (res.indexOf('missing') >= 0) {
+      _updateDl.ready = false; _updateDl.complete = false; _updateDl.failed = true;
+      _updateDl.active = false; _updateDl.speed = 0; _updateDl.installError = ''; _updateDl.error = '安装包文件已不存在，请重新下载';
+      renderUpdateUI();
+      toast('安装包文件已不存在，请重新下载');
+      return false;
+    }
+    const msg = describeInstallError(res);
+    const detail = res ? (msg + '（' + res + '）') : msg;
+    _updateDl.installError = detail;
+    renderUpdateUI();
+    if (res.indexOf('need_permission') >= 0 || manual) toast(detail);
     return false;
   }
   function renderUpdateUI() {
@@ -5319,7 +5326,7 @@
       : '';
     const subText = d.active
       ? (d.probing ? '正在测速选择最快下载线路…' : ([sizeTxt ? ('已下载 ' + sizeTxt) : '', speedTxt, lineTxt].filter(Boolean).join(' · ') || '正在连接最快下载线路…'))
-      : (d.ready ? '安装包已下载完成，点击即可安装' : (d.failed ? (d.error || '请检查网络后重试') : ''));
+      : (d.ready ? (d.installError || '安装包已下载完成，点击即可安装') : (d.failed ? (d.error || '请检查网络后重试') : ''));
     const titleText = d.ready ? '下载完成' : (d.failed ? '下载失败' : (d.probing ? '正在准备下载…' : ((d.status === 1 || d.status === 0) ? '正在启动下载…' : ('正在下载安装包 V' + (d.tag || '')))));
     const showProgress = hasTask && (d.active || d.ready || d.failed);
     const showTask = hasTask && showProgress;
@@ -5343,7 +5350,7 @@
           ? (d.engine === 'fast'
             ? '8 线程分段 + 多线路高速下载中；点「放到后台下载」可继续听歌，底部进度条和「设置 → 我的下载」都能看进度和速度，下载完成自动弹出安装。'
             : '应用内下载中，线路不通会自动切换备用线路；也可以点「浏览器下载」直接交给系统浏览器下载。')
-          : (d.ready ? '新版本已下载完成，覆盖安装即可，数据不丢。' : ('应用内下载失败：' + (d.error || '请检查网络后重试')));
+          : (d.ready ? (d.installError ? ('安装未成功：' + d.installError + '；也可以点「浏览器下载」直接安装。') : '新版本已下载完成，覆盖安装即可，数据不丢。') : ('应用内下载失败：' + (d.error || '请检查网络后重试')));
       }
     }
 
@@ -5359,7 +5366,7 @@
       el.dl_status.className = 'update-status' + (d.ready ? ' ok' : (d.failed ? ' err' : ''));
       el.dl_status.textContent = d.active
         ? ('高速下载进行中' + (d.mirrors > 0 ? (' · ' + d.mirrors + ' 条线路并行') : '') + '，可返回继续听歌，下载不会中断。')
-        : (d.ready ? '新版本已下载完成，点击「打开安装包」立即安装。' : (d.failed ? ('下载失败：' + (d.error || '请检查网络后重试')) : '暂无进行中的下载任务。'));
+        : (d.ready ? (d.installError ? ('安装未成功：' + d.installError + '，可点「浏览器下载」直接安装。') : '新版本已下载完成，点击「打开安装包」立即安装。') : (d.failed ? ('下载失败：' + (d.error || '请检查网络后重试')) : '暂无进行中的下载任务。'));
     }
     if (el.dl_progress) el.dl_progress.classList.toggle('hidden', !showProgress);
     if (el.dl_progress_text) el.dl_progress_text.textContent = titleText;
@@ -5441,7 +5448,7 @@
     }
     if (status === 8) {
       const justFinished = !!_updateDl.active;
-      _updateDl.active = false; _updateDl.complete = true; _updateDl.ready = true; _updateDl.failed = false; _updateDl.pct = 100;
+      _updateDl.active = false; _updateDl.complete = true; _updateDl.ready = true; _updateDl.failed = false; _updateDl.pct = 100; _updateDl.installError = '';
       if (_updateDl.total > 0) _updateDl.downloaded = _updateDl.total;
       stopUpdatePolling();
       // 下载完成自动拉起安装器：legacy 由 ApkDownloadReceiver 完成后直接拉起，避免重复弹两次
@@ -5512,7 +5519,7 @@
       downloaded: (status === 8 && total > 0) ? total : downloaded,
       total: total,
       pct: status === 8 ? 100 : (total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / total))) : 0),
-      status: status, installRequested: false,
+      status: status, installRequested: false, installError: '',
       mirrorList: Array.isArray(meta.mirrors) ? meta.mirrors.slice() : [],
       mirrorIndex: Number(meta.mirrorIndex || 0) || 0,
       attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false
@@ -5682,7 +5689,7 @@
     const expectedSize = String((extra && extra.size) || rel.size || (rel.assets && rel.assets[0] && rel.assets[0].size) || '');
     const meta = { url: primary, apkName: finalName, tag: String(tag || ''), mirrors, mirrorIndex: 0, sha256: expectedSha, size: expectedSize };
     saveUpdateMeta(meta);
-    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: mirrors.length, engine: canFast ? 'fast' : 'legacy', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: canFast ? 1 : 0, installRequested: false, mirrorList: mirrors.slice(), mirrorIndex: 0, attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false, probing: !canFast && mirrors.length > 1 };
+    _updateDl = { active: true, complete: false, ready: false, failed: false, lastBytes: 0, lastAt: 0, speed: 0, mirrors: mirrors.length, engine: canFast ? 'fast' : 'legacy', installError: '', error: '', startedAt: Date.now(), apkName: meta.apkName, tag: meta.tag, url: meta.url, downloaded: 0, total: Number(expectedSize) || 0, pct: 0, status: canFast ? 1 : 0, installRequested: false, mirrorList: mirrors.slice(), mirrorIndex: 0, attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false, probing: !canFast && mirrors.length > 1 };
     renderUpdateUI();
     if (canFast) {
       try {
