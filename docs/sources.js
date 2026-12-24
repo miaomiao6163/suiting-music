@@ -351,8 +351,38 @@
       durationDiff: durationDiff
     };
   }
-  function trackId(title, artist) {
-    return 'm:' + foldText(title) + ':' + (primaryArtistKey(artist) || 'any');
+  // 保留括号里的版本说明（Live / 加速版 / 伴奏 / DJ 阿若版...），只去掉 feat 和常见标点
+  function _foldKeepBrackets(str) {
+    let s = String(str || '').toLowerCase();
+    s = s.replace(/[-–—_·•.,!?'":;~`!@#$%^&*+=/\\|\s]/g, '');
+    s = s.replace(/[\(\)（）\[\]【】]/g, '');
+    return s.replace(/./g, ch => TRAD_MAP[ch] || ch);
+  }
+  // 去掉已识别的版本关键词和歌名本身后，剩余的版本限定词（如「阿若版」「粤语版」）
+  function trackQualifierKey(title) {
+    const noFeat = stripFeatFromTitle(String(title || ''));
+    const base = foldText(noFeat);
+    let full = _foldKeepBrackets(stripVersionTokens(noFeat));
+    if (!full) return '';
+    if (base && full.indexOf(base) >= 0) full = full.replace(base, '');
+    return full;
+  }
+  function _trackIdHash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < String(str || '').length; i++) {
+      h ^= String(str).charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+  // V1.5.9：不同版本（Live / 加速版 / 伴奏 / DJ 版 / 粤语版）必须拥有独立 id，
+  // 否则搜索列表里多个版本会写到同一个 state.remote[id]，导致点 A 播 B、歌词串到别的版本。
+  function trackId(title, artist, album) {
+    const base = 'm:' + foldText(title) + ':' + (primaryArtistKey(artist) || 'any');
+    const sig = versionSignatureOf([title || '', album || ''].join(' '));
+    const qual = trackQualifierKey(title);
+    if (!sig && !qual) return base;
+    return base + ':v:' + (sig || 'x') + (qual ? ':q:' + _trackIdHash(qual) : '');
   }
 
   // ---------------------------------------------------------------------------
@@ -1653,21 +1683,23 @@
       const tKey = foldText(c.title);
       const aKey = canonicalArtistKey(c.artist) || primaryArtistKey(c.artist);
       const vKey = versionSignatureOf([c.title, c.album || ''].join(' '));
+      const qKey = trackQualifierKey(c.title);
       if (!tKey) continue;
-      let group = keyMap.get(tKey + '|' + aKey + '|' + vKey);
+      let group = keyMap.get(tKey + '|' + aKey + '|' + vKey + '|' + qKey);
       if (!group) {
         group = mergedList.find(g => {
-          if (g._tKey !== tKey || g._vKey !== vKey) return false;
+          if (g._tKey !== tKey || g._vKey !== vKey || g._qKey !== qKey) return false;
           const am = artistMatchResult(g.artist, c.artist);
           return am.ok;
         });
       }
       if (!group) {
         group = {
-          id: trackId(c.title, c.artist),
+          id: trackId(c.title, c.artist, c.album),
           _tKey: tKey,
           _aKey: aKey,
           _vKey: vKey,
+          _qKey: qKey,
           title: c.title,
           artist: c.artist,
           subtitle: c.album || '',
@@ -1683,7 +1715,7 @@
           preview: false
         };
         mergedList.push(group);
-        keyMap.set(tKey + '|' + aKey + '|' + vKey, group);
+        keyMap.set(tKey + '|' + aKey + '|' + vKey + '|' + qKey, group);
       } else {
         if (!group.candidates.some(x => x.source === c.source)) group.candidates.push(c);
         if (!group.coverUrl && c.coverUrl) group.coverUrl = c.coverUrl;
