@@ -1,5 +1,17 @@
 # 更新日志
 
+## V1.5.6 — 2026-12-24
+
+（versionCode 10506）
+
+**随听视频切 Tab 不中断**
+- 修复在随听播放视频音乐时，点底部「我的 / 搜索」视频声音被暂停：切到其他 Tab 时随听页保持 `display:flex` 挂载并透明隐藏（`opacity:0; pointer-events:none`），避免安卓 WebView 因容器 `display:none` 暂停 `<video>`。
+- 返回随听时复用原来的视频节点，不重新 `renderFeed()` / `destroyFeedVideo()`，画面、进度和声音连续播放。
+- 安卓 WebView 若仍强制暂停隐藏中的视频，暂停事件检测到不是用户主动暂停（`state.isPlaying` 仍为 true）会自动恢复播放；迷你播放条手动暂停/继续、切到普通音频时仍保持单路发声互斥。
+
+**发布信息**
+- 网页版缓存 `?v=156` / `suiting-shell-v156-1`；APK：`SuiTing-Music-v1.5.6.apk`（7584054 字节，sha256 `c175c4404b1086ea9b4352f3b2bca88dd896ba438b9969d394f31aaf45441541`），versionCode 10506 / versionName 1.5.6。
+
 ## V1.5.5 — 2026-12-24
 
 （versionCode 10505）

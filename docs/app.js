@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.5 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.5.6 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.5';
-  const APP_VERSION_CODE = 10505;
+  const APP_VERSION = '1.5.6';
+  const APP_VERSION_CODE = 10506;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -1435,6 +1435,8 @@
     state.videoMode = false;
     // V1.5.4：切到普通音频时立刻停掉随听视频（包括正在缓冲/解析新音源的阶段）
     if (feedVideoEl) { pauseMediaSilently(feedVideoEl); try { syncFeedVideoOverlay(); } catch (_) {} }
+    const fvEl = $('view-feed');
+    if (fvEl) fvEl.classList.remove('media-keep');
     if (!track.isVideo && hasLyricsSource(track) && !(track.lyrics && track.lyrics.length) && track.lyricsState !== 'loading') loadLyricsFor(track);
     updateNowPlayingUI(track);
     refreshTrackListsCurrent();
@@ -1535,6 +1537,8 @@
   function destroyFeedVideo() {
     const v = feedVideoEl;
     feedVideoEl = null;
+    const fvEl = $('view-feed');
+    if (fvEl && state.view !== 'feed') fvEl.classList.remove('media-keep');
     if (v) {
       pauseMediaSilently(v);
       try { v.removeAttribute('src'); } catch (_) {}
@@ -1566,6 +1570,19 @@
     v.addEventListener('pause', () => {
       if (feedVideoEl !== v) return;
       if (consumeSuppressedPause(v)) return;
+      // V1.5.6：切到「我的 / 搜索」时安卓 WebView 可能强行暂停已隐藏的 video；
+      // 只要不是用户主动点暂停（state.isPlaying 仍为 true）就自动恢复，避免切 Tab 断歌。
+      if (state.view !== 'feed' && state.isPlaying && state.currentTrackId === track.id && !v.ended && !v.dataset.failed) {
+        const now = Date.now();
+        if (!v.__autoResumeAt || now - v.__autoResumeAt > 1200) {
+          v.__autoResumeAt = now;
+          try {
+            const p = v.play();
+            if (p && p.catch) p.catch(() => {});
+          } catch (_) {}
+          return;
+        }
+      }
       state.isPlaying = false; updateTransportUI(); syncFeedVideoOverlay();
     });
     v.addEventListener('timeupdate', () => { if (feedVideoEl !== v) return; if (state.currentTrackId === track.id) state.currentTime = v.currentTime || 0; });
@@ -2412,6 +2429,25 @@
     const pool = state.feedPools[mode] || [];
     if (!pool.length) {
       loadFeedBatch(mode, { autoplay: true });
+      return;
+    }
+    // V1.5.6：从「我的 / 搜索」切回随听时，如果当前正在播放随听视频，
+    // 直接复用原来的 video 节点（不 renderFeed / destroyFeedVideo），视频画面和声音无缝继续。
+    const cur = getTrack(state.currentTrackId);
+    const activeCard = el.feed_track && el.feed_track.querySelector('.feed-card[data-active="1"]');
+    if (feedVideoEl && cur && cur.isVideo && pool.indexOf(cur.id) >= 0 && activeCard && activeCard.dataset.trackId === cur.id) {
+      try { feedVideoEl.playbackRate = currentSpeed(); } catch (_) {}
+      if (state.isPlaying && feedVideoEl.paused) {
+        try {
+          enforceSingleMedia(feedVideoEl);
+          const p = feedVideoEl.play();
+          if (p && p.catch) p.catch(() => { state.isPlaying = false; updateTransportUI(); syncFeedVideoOverlay(); });
+        } catch (_) {}
+      }
+      syncFeedVideoOverlay();
+      updateProgressUI();
+      updateNowPlayingUI();
+      updateTransportUI();
       return;
     }
     renderFeed();
@@ -6052,6 +6088,12 @@
   function showView(view) {
     if (!['feed', 'search', 'mine'].includes(view)) view = 'feed';
     state.view = view;
+    // V1.5.6：安卓 WebView 在视频容器 display:none 时会暂停 <video>；
+    // 切到「我的 / 搜索」时让随听页保持 display:flex 挂载、透明且不接收点击，声音继续播放。
+    const cur = getTrack(state.currentTrackId);
+    const keepFeedMedia = view !== 'feed' && !!(cur && cur.isVideo && feedVideoEl);
+    const feedView = $('view-feed');
+    if (feedView) feedView.classList.toggle('media-keep', keepFeedMedia);
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     document.querySelectorAll('.dock-item').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
     updateMiniVisibility();

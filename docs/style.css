@@ -63,6 +63,8 @@ input::selection, textarea::selection { background: rgba(255, 45, 111, .42); col
    ========================================================================== */
 .view { position: absolute; inset: 0; display: none; flex-direction: column; }
 .view.active { display: flex; }
+/* V1.5.6：切到我的/搜索时随听视频保持挂载继续出声（透明、不可点，安卓 WebView display:none 会暂停视频） */
+.view.media-keep { display: flex !important; opacity: 0; pointer-events: none; z-index: 0; }
 .view.fade-in { animation: viewIn .22s ease both; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
