@@ -358,6 +358,7 @@
     try {
       var cl = document.body.classList;
       if (ST.isWeb) cl.add('st-web');
+      if (ST.isAndroidApp || /Android/i.test(navigator.userAgent || '')) cl.add('st-android');
       if (!ST.isAndroidApp) cl.add('st-no-ringtone');
       if (ST.isIOS) cl.add('st-ios');
       if (ST.isStandalone) cl.add('st-standalone');

@@ -64,7 +64,20 @@ input::selection, textarea::selection { background: rgba(255, 45, 111, .42); col
 .view { position: absolute; inset: 0; display: none; flex-direction: column; }
 .view.active { display: flex; }
 /* V1.5.6：切到我的/搜索时随听视频保持挂载继续出声（透明、不可点，安卓 WebView display:none 会暂停视频） */
-.view.media-keep { display: flex !important; opacity: 0; pointer-events: none; z-index: 0; }
+/* V1.5.8：仅 opacity:0 在安卓 WebView 视频硬件合成层/部分手机浏览器上会透出画面；
+   保持 display:flex 让视频继续出声，同时 visibility 隐藏 + 移出视口，彻底隔离画面，切回随听时原节点恢复 */
+.view.media-keep {
+  display: flex !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+  transform: translate3d(-120vw, 0, 0) !important;
+  animation: none !important;
+}
+.view.media-keep video,
+.view.media-keep .fc-video-wrap,
+.view.media-keep .fc-video { visibility: hidden !important; opacity: 0 !important; }
 .view.fade-in { animation: viewIn .22s ease both; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -1071,6 +1084,39 @@ body.has-app-bg .like-card {
   user-select: text !important;
 }
 #import-input:focus { border-color: #ff4d84 !important; box-shadow: 0 0 0 2px rgba(255, 45, 111, .18); }
+
+/* —— V1.5.8：导入输入框编辑条 + 安卓关闭原生黑色选择浮层 ——
+   安卓 WebView 长按选字弹出的系统工具条是原生黑色浮层，会盖住文字且无法用 CSS 改色；
+   安卓端改为不可长按选择（仍可正常点击输入、光标移动、退格），复制/粘贴/剪切/清空统一走输入框下方按钮条。 */
+.import-edit-bar {
+  display: flex; align-items: center; gap: 7px; margin-top: 8px;
+}
+.import-input-wrap { position: relative; }
+/* 安卓端让输入框不直接接收触摸命中：点击/长按都落在普通容器上，系统就无法发起原生选区（不会弹出黑色工具条）；
+   仍由 JS 聚焦 textarea 正常弹出输入法、输入文字，编辑操作走下方浅色按钮条。 */
+body.st-android .import-input-wrap {
+  -webkit-user-select: none !important; user-select: none !important;
+  -webkit-touch-callout: none !important; cursor: text;
+}
+body.st-android #import-input { pointer-events: none !important; }
+.imp-edit-btn {
+  flex: 1 1 0; min-width: 0; height: 34px; padding: 0 6px;
+  border-radius: 10px; border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .1); color: #fff;
+  font-size: 12.5px; font-weight: 600; line-height: 1; white-space: nowrap;
+  transition: background .15s ease, transform .12s ease;
+}
+.imp-edit-btn:active { background: rgba(255, 255, 255, .2); transform: scale(.97); }
+body.st-android #import-input,
+body.st-android #import-new-name {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+body.st-android #import-input::selection,
+body.st-android #import-new-name::selection { background: transparent !important; color: inherit !important; }
+body.st-android #import-input::-moz-selection,
+body.st-android #import-new-name::-moz-selection { background: transparent !important; color: inherit !important; }
 #modal-confirm .confirm-card {
   background: #f5f5fa; color: #181820;
   border: 1px solid rgba(0, 0, 0, .08);

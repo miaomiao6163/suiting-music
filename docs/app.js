@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.7 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
+   随听音乐 V1.5.8 · app.js（Folia 风格四主题歌词舞台 + 流畅修复 + 高速多线路后台更新 + 严格同曲多源补全）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.7';
-  const APP_VERSION_CODE = 10507;
+  const APP_VERSION = '1.5.8';
+  const APP_VERSION_CODE = 10508;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -377,7 +377,8 @@
       'player-play', 'player-next', 'player-quality-btn',
       'playlist-detail', 'pd-back', 'pd-title', 'pd-sub', 'pd-more', 'pd-play-all', 'pd-rename', 'pd-delete', 'pd-list',
       'modal-create', 'modal-create-title', 'create-pl-name', 'create-pl-confirm',
-      'modal-import', 'import-input', 'import-target', 'import-new-name-row', 'import-new-name', 'import-status', 'import-confirm',
+      'modal-import', 'import-input', 'import-paste-btn', 'import-copy-btn', 'import-cut-btn', 'import-clear-btn',
+      'import-target', 'import-new-name-row', 'import-new-name', 'import-status', 'import-confirm',
       'modal-addto', 'addto-list', 'addto-new',
       'modal-quality', 'quality-options', 'modal-pdmore', 'pdmore-title', 'pdmore-rename', 'pdmore-delete',
       'toast', 'splash', 'btn-settings', 'modal-settings', 'settings-bg-pick', 'settings-bg-reset', 'settings-bg-note', 'settings-bg-file', 'settings-bg-presets',
@@ -6983,7 +6984,128 @@
     });
     el.mine_likes.addEventListener('click', () => { openFavoritesDetail(); });
     el.btn_create_pl.addEventListener('click', () => { openCreateModal({ mode: 'create' }); });
+
+    // ---- V1.5.8：导入输入框编辑工具条（安卓端关闭原生黑色选择浮层，避免黑块遮住文字）
+    let importEditCaret = -1;
+    const syncImportCaret = () => {
+      if (!el.import_input) return;
+      try {
+        const s = el.import_input.selectionStart;
+        if (typeof s === 'number' && s >= 0) importEditCaret = s;
+      } catch (_) {}
+    };
+    const importSelectionInfo = () => {
+      const ta = el.import_input;
+      if (!ta) return { start: 0, end: 0, len: 0, hasSel: false };
+      const val = ta.value || '';
+      const len = val.length;
+      let s = ta.selectionStart, e = ta.selectionEnd;
+      if (typeof s !== 'number' || s < 0) s = len;
+      if (typeof e !== 'number' || e < 0) e = s;
+      s = Math.max(0, Math.min(len, s));
+      e = Math.max(s, Math.min(len, e));
+      // 安卓端已禁用原生选区；输入框未聚焦时按上次光标位置插入，没有记录就追加到末尾
+      if (s === e && document.activeElement !== ta) {
+        if (importEditCaret >= 0 && importEditCaret <= len) s = e = Math.min(importEditCaret, len);
+        else s = e = len;
+      }
+      return { start: s, end: e, len, hasSel: e > s };
+    };
+    const setImportValue = (next, caret, keepFocus) => {
+      const ta = el.import_input;
+      if (!ta) return;
+      ta.value = next;
+      const pos = Math.max(0, Math.min(next.length, typeof caret === 'number' ? caret : next.length));
+      importEditCaret = pos;
+      try {
+        if (keepFocus) ta.focus({ preventScroll: true });
+        ta.setSelectionRange(pos, pos);
+      } catch (_) {}
+      try { ta.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+      if (el.import_status) el.import_status.textContent = '';
+    };
+    if (el.import_input) {
+      ['keyup', 'click', 'focus', 'input', 'blur', 'touchend'].forEach((ev) => {
+        el.import_input.addEventListener(ev, syncImportCaret, true);
+      });
+      // 安卓端拦截系统长按选择/右键菜单，避免原生黑色工具条盖住文字
+      el.import_input.addEventListener('contextmenu', (e) => {
+        if (document.body.classList.contains('st-android')) e.preventDefault();
+      });
+      el.import_input.addEventListener('selectstart', (e) => {
+        if (document.body.classList.contains('st-android')) e.preventDefault();
+      });
+    }
+    if (el.import_new_name) {
+      el.import_new_name.addEventListener('contextmenu', (e) => {
+        if (document.body.classList.contains('st-android')) e.preventDefault();
+      });
+      el.import_new_name.addEventListener('selectstart', (e) => {
+        if (document.body.classList.contains('st-android')) e.preventDefault();
+      });
+    }
+    const importEditBar = $('import-edit-bar');
+    if (importEditBar) {
+      // 桌面端点击按钮不抢输入框焦点/选区
+      importEditBar.addEventListener('mousedown', (e) => { e.preventDefault(); });
+    }
+    const importInputWrap = $('import-input-wrap');
+    if (importInputWrap && el.import_input) {
+      const focusImportInput = () => {
+        if (!document.body.classList.contains('st-android')) return;
+        try { el.import_input.focus({ preventScroll: true }); } catch (_) { try { el.import_input.focus(); } catch (_) {} }
+        try {
+          if (importEditCaret >= 0) el.import_input.setSelectionRange(importEditCaret, importEditCaret);
+        } catch (_) {}
+      };
+      importInputWrap.addEventListener('click', focusImportInput);
+      importInputWrap.addEventListener('touchend', focusImportInput, { passive: true });
+    }
+    if (el.import_paste_btn) el.import_paste_btn.addEventListener('click', async () => {
+      const ta = el.import_input;
+      if (!ta) return;
+      let txt = '';
+      try { txt = await readClipboardText(); } catch (_) { txt = ''; }
+      if (!txt) { toast('剪贴板为空或无法读取，也可以用输入法粘贴'); return; }
+      const info = importSelectionInfo();
+      const val = ta.value || '';
+      const next = val.slice(0, info.start) + txt + val.slice(info.end);
+      setImportValue(next, info.start + txt.length, false);
+      toast(info.hasSel ? '已粘贴并替换选中内容' : '已粘贴');
+    });
+    if (el.import_copy_btn) el.import_copy_btn.addEventListener('click', async () => {
+      const ta = el.import_input;
+      if (!ta) return;
+      const val = ta.value || '';
+      if (!val) { toast('没有可复制的内容'); return; }
+      const info = importSelectionInfo();
+      const text = info.hasSel ? val.slice(info.start, info.end) : val;
+      const ok = await copyToClipboard(text);
+      toast(ok ? (info.hasSel ? '已复制选中内容' : '已复制全部内容') : '复制失败，请重试');
+    });
+    if (el.import_cut_btn) el.import_cut_btn.addEventListener('click', async () => {
+      const ta = el.import_input;
+      if (!ta) return;
+      const val = ta.value || '';
+      if (!val) { toast('没有可剪切的内容'); return; }
+      const info = importSelectionInfo();
+      const text = info.hasSel ? val.slice(info.start, info.end) : val;
+      const ok = await copyToClipboard(text);
+      if (!ok) { toast('剪切失败，请先复制再清空'); return; }
+      const next = info.hasSel ? (val.slice(0, info.start) + val.slice(info.end)) : '';
+      setImportValue(next, info.hasSel ? info.start : 0, false);
+      toast(info.hasSel ? '已剪切选中内容' : '已剪切全部内容');
+    });
+    if (el.import_clear_btn) el.import_clear_btn.addEventListener('click', () => {
+      const ta = el.import_input;
+      if (!ta) return;
+      if (!(ta.value || '')) { toast('输入框已经是空的'); return; }
+      setImportValue('', 0, false);
+      toast('已清空');
+    });
+
     el.btn_import.addEventListener('click', () => {
+      importEditCaret = -1;
       el.import_input.value = '';
       el.import_new_name.value = '';
       el.import_status.textContent = '';
