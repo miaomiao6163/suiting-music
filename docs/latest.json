@@ -1,31 +1,32 @@
 {
-  "tag_name": "v1.5.15",
-  "web_tag_name": "v1.5.15",
-  "name": "V1.5.15 · 随听音乐",
+  "tag_name": "v1.5.16",
+  "web_tag_name": "v1.5.16",
+  "name": "V1.5.16 · 随听音乐",
   "html_url": "https://miaomiao6163.github.io/suiting-music/",
   "web_html_url": "https://miaomiao6163.github.io/suiting-music/",
-  "body": "V1.5.15 · 随听音乐：\n1. 首次播放时主动申请通知权限（Android 13+ 系统权限弹窗；被永久拒绝/通知总开关被关闭时直接打开应用通知设置页），授权后自动刷新并显示像汽水音乐一样的通知栏/锁屏媒体控制卡片（封面、歌名歌手、进度条、上一首/播放暂停/下一首/喜欢，支持拖动进度条）。\n2. 修复权限结果无人处理：应用回到前台或权限弹窗确认后，原生立即刷新媒体通知并通知网页同步当前歌曲/播放状态；通知栏补上大图标封面。\n3. 播放页歌词右侧新增三角形播放键：平时隐藏，只有手动按住/拖动底部播放进度条时才显示，松手后约 2.6 秒自动隐藏，点其他位置也会隐藏；点击三角键直接跳到该句歌词时间并开始播放（点击歌词行跳转继续保留）。\n4. 保留 V1.5.14 的应用内更新器修复、列表行内播放键、歌词点击跳转等全部功能；网页版缓存 v=165；安卓 APK versionCode 10515 / versionName 1.5.15。",
+  "body": "V1.5.16 · 随听音乐：\n1. 重写应用内安装器：不再走旧 AndroidX FileProvider 直连路径，新增纯系统 API 的 RobustApkInstaller：先用反射生成 content:// URI 并切到 UI 线程拉起系统安装器；失败自动改用 PackageInstaller 系统会话安装；所有异常都在原生层兜底成错误码，不再出现「调起安装器异常：Java exception was raised during method invocation」卡住无法安装。\n2. 应用内安装器仍失败时，自动打开系统浏览器下载最新 APK，不会只报错没动作；修复「浏览器下载」可能打开旧版本缓存链接的问题，改为优先使用当前最新版本链接。\n3. 保留 V1.5.15 的通知权限主动申请、通知栏/锁屏媒体控制卡片（封面/进度/上一首/播放暂停/下一首/喜欢）、拖动进度条时歌词右侧显示三角播放键并自动隐藏、点击歌词跳转、列表行内播放键等全部功能；网页版缓存 v=166；安卓 APK versionCode 10516 / versionName 1.5.16。",
   "assets": [
     {
-      "name": "SuiTing-Music-v1.5.15.apk",
-      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.15/SuiTing-Music-v1.5.15.apk",
-      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.15/SuiTing-Music-v1.5.15.apk",
-      "size": 7624003,
-      "sha256": "6ff296bfff1637adfecb9b2c317852bb7e57161283b172c95c692cf0a416834c",
+      "name": "SuiTing-Music-v1.5.16.apk",
+      "browser_download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.16/SuiTing-Music-v1.5.16.apk",
+      "url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.16/SuiTing-Music-v1.5.16.apk",
+      "size": 7628612,
+      "sha256": "4bbf2d0b9f2b0be1eaca1e0fc8215303dc13d32cc72aa8c7f737fe82e2b052a5",
       "source": "国内可直连镜像（gh-proxy）"
     }
   ],
-  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.15/SuiTing-Music-v1.5.15.apk",
+  "download_url": "https://gh-proxy.com/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.16/SuiTing-Music-v1.5.16.apk",
   "download_source": "国内可直连镜像（gh-proxy）",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.15/SuiTing-Music-v1.5.15.apk",
-    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.15/docs/download/SuiTing-Music-latest.apk",
-    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.15/docs/download/SuiTing-Music-latest.apk",
-    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.15/docs/download/SuiTing-Music-latest.apk",
-    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.15/SuiTing-Music-v1.5.15.apk",
-    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.15.apk"
+    "https://ghproxy.net/https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.16/SuiTing-Music-v1.5.16.apk",
+    "https://gcore.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.16/docs/download/SuiTing-Music-latest.apk",
+    "https://fastly.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.16/docs/download/SuiTing-Music-latest.apk",
+    "https://cdn.jsdelivr.net/gh/miaomiao6163/suiting-music@v1.5.16/docs/download/SuiTing-Music-latest.apk",
+    "https://github.com/miaomiao6163/suiting-music/releases/download/v1.5.16/SuiTing-Music-v1.5.16.apk",
+    "https://aka.doubaocdn.com/s/WAYmEibdKf",
+    "https://miaomiao6163.github.io/suiting-music/download/SuiTing-Music-v1.5.16.apk"
   ],
-  "size": 7624003,
-  "sha256": "6ff296bfff1637adfecb9b2c317852bb7e57161283b172c95c692cf0a416834c",
+  "size": 7628612,
+  "sha256": "4bbf2d0b9f2b0be1eaca1e0fc8215303dc13d32cc72aa8c7f737fe82e2b052a5",
   "extract_code": ""
 }

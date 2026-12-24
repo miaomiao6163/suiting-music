@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.15';
-  const APP_VERSION_CODE = 10515;
+  const APP_VERSION = '1.5.16';
+  const APP_VERSION_CODE = 10516;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -2480,7 +2480,7 @@
       if (nativeNotifStatus() === 'granted') { try { syncNativeMediaState(true); } catch (_) {} }
     }, ms));
   }
-  // V1.5.15：首次播放主动申请通知权限；授权/从设置返回后由原生回调立即刷新通知栏媒体卡片
+  // V1.5.15：首次播放主动申请通知权限；V1.5.16：应用内安装改用原生 RobustApkInstaller，失败自动改浏览器下载
   function ensureNativeMediaNotification() {
     try {
       if (!window.AndroidNative) return;
@@ -5344,15 +5344,17 @@
     if (r.indexOf('need_permission') >= 0) return '请在系统设置中允许「随听音乐」安装未知应用，返回后再点「打开安装包」';
     if (r.indexOf('missing') >= 0) return '安装包文件已不存在，请重新下载';
     if (r.indexOf('bad_apk') >= 0) return '安装包校验失败，请重新下载';
+    if (r.indexOf('bridge_') >= 0 || r.indexOf('fatal_') >= 0 || r.indexOf('all_') >= 0 || r.indexOf('ses_') >= 0) return '应用内安装器调用失败';
+    if (r.indexOf('start_') >= 0) return '系统安装器未能启动';
     if (r.indexOf('uri') >= 0) return '安装包路径授权失败，请重新下载';
     if (r.indexOf('no_context') >= 0) return '应用上下文异常，请重试';
-    if (r.indexOf('start_') >= 0) return '系统安装器未能启动，请点「浏览器下载」直接安装';
-    if (r.indexOf('perm_') >= 0) return '安装权限检查失败，请点「浏览器下载」直接安装';
+    if (r.indexOf('perm_') >= 0) return '安装权限检查失败';
     return '调起系统安装器失败，请再点一次「打开安装包」或点「浏览器下载」';
   }
   function requestNativeInstall(manual) {
     if (!window.AndroidNative) return false;
     let res = '';
+    let bridgeErr = '';
     try {
       if (typeof window.AndroidNative.installUpdateWithResult === 'function') {
         res = String(window.AndroidNative.installUpdateWithResult() || '');
@@ -5361,11 +5363,16 @@
         res = 'ok';
       } else return false;
     } catch (e) {
-      const em = '调起安装器异常：' + ((e && e.message) ? e.message : '未知错误');
+      bridgeErr = '调起安装器异常：' + ((e && e.message) ? e.message : '未知错误');
+    }
+    if (bridgeErr) {
       _updateDl.installRequested = false;
-      _updateDl.installError = em;
+      _updateDl.installError = bridgeErr;
       renderUpdateUI();
-      if (manual) toast(em);
+      if (manual) {
+        toast('应用内安装器异常，正在改用浏览器下载');
+        try { setTimeout(() => { openUpdateInBrowser(true); }, 300); } catch (_) {}
+      }
       return false;
     }
     if (res === 'ok') { _updateDl.installRequested = true; _updateDl.installError = ''; renderUpdateUI(); return true; }
@@ -5381,7 +5388,12 @@
     const detail = res ? (msg + '（' + res + '）') : msg;
     _updateDl.installError = detail;
     renderUpdateUI();
+    const hardFail = /(bridge_|fatal_|all_|start_|ses_|uri_)/.test(res);
     if (res.indexOf('need_permission') >= 0 || manual) toast(detail);
+    if (manual && hardFail) {
+      // V1.5.16：原生安装器仍不可用时，自动改走系统浏览器下载，避免只报错不动作
+      try { setTimeout(() => { openUpdateInBrowser(true); }, 400); } catch (_) {}
+    }
     return false;
   }
   function renderUpdateUI() {
@@ -5663,12 +5675,20 @@
     const rel = _latestRelease || {};
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
     const apk = assets.find((a) => /\.apk$/i.test(a.name || ''));
-    let url = String(meta.url || (meta.mirrors && meta.mirrors[0]) || rel.download_url || (apk && (apk.browser_download_url || apk.url)) || rel.html_url || UPDATE_PAGE_URL || '');
+    const relTag = String(rel.tag_name || '').replace(/^v/i, '');
+    const metaTag = String(meta.tag || '');
+    let url = '';
+    if (relTag && (!metaTag || cmpVer(relTag, metaTag) >= 0)) {
+      url = String(rel.download_url || (apk && (apk.browser_download_url || apk.url)) || rel.html_url || '');
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      url = String(meta.url || (meta.mirrors && meta.mirrors[0]) || rel.download_url || (apk && (apk.browser_download_url || apk.url)) || rel.html_url || UPDATE_PAGE_URL || '');
+    }
     if (!/^https?:\/\//i.test(url)) { toast('没有可用的下载链接，请稍后重试'); return false; }
     try {
       if (window.AndroidNative && typeof window.AndroidNative.openExternal === 'function') {
         window.AndroidNative.openExternal(url);
-        toast(auto ? '应用内线路都连不上，已改用系统浏览器下载' : '已打开系统浏览器下载');
+        toast(auto ? '已改用系统浏览器下载安装包' : '已打开系统浏览器下载');
         return true;
       }
     } catch (_) {}
