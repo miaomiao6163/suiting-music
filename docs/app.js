@@ -7058,6 +7058,7 @@
           if (importEditCaret >= 0) el.import_input.setSelectionRange(importEditCaret, importEditCaret);
         } catch (_) {}
       };
+      importInputWrap.addEventListener('pointerdown', focusImportInput);
       importInputWrap.addEventListener('click', focusImportInput);
       importInputWrap.addEventListener('touchend', focusImportInput, { passive: true });
     }
