@@ -1,5 +1,5 @@
-/* 随听音乐 V1.5.14 · Service Worker：极简壳秒开缓存 + 背景图按需缓存 + 页面网络优先 220ms 兜底回缓存 */
-const CACHE = 'suiting-shell-v164-1';
+/* 随听音乐 V1.5.15 · Service Worker：极简壳秒开缓存 + 背景图按需缓存 + 页面网络优先 220ms 兜底回缓存 */
+const CACHE = 'suiting-shell-v165-1';
 const SHELL = [
   './', './index.html', './style.css?v=163', './lyric-stage.css?v=163', './platform.js?v=163',
   './sources.js?v=163', './localmedia.js?v=163', './lyric-stage.js?v=163', './app.js?v=163',

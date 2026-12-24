@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.14';
-  const APP_VERSION_CODE = 10514;
+  const APP_VERSION = '1.5.15';
+  const APP_VERSION_CODE = 10515;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -2366,9 +2366,29 @@
     if (state.currentTrackId === track.id) scheduleLyricAutoSync(track, 600);
   }
 
+  let lyricPlayHideTimer = 0;
+  function showLyricPlayButtons() {
+    if (!el.player_lyrics) return;
+    clearTimeout(lyricPlayHideTimer);
+    lyricPlayHideTimer = 0;
+    el.player_lyrics.classList.add('line-play-ready');
+  }
+  function hideLyricPlayButtons() {
+    clearTimeout(lyricPlayHideTimer);
+    lyricPlayHideTimer = 0;
+    if (el.player_lyrics) el.player_lyrics.classList.remove('line-play-ready');
+  }
+  function scheduleHideLyricPlayButtons(ms) {
+    clearTimeout(lyricPlayHideTimer);
+    lyricPlayHideTimer = setTimeout(() => {
+      lyricPlayHideTimer = 0;
+      if (el.player_lyrics) el.player_lyrics.classList.remove('line-play-ready');
+    }, Math.max(600, Number(ms) || 2600));
+  }
   function renderLyricsPanel(forceScroll) {
     const box = el.player_lyrics;
     if (!box) return;
+    hideLyricPlayButtons();
     const track = getTrack(state.currentTrackId);
     lyricLineEls = null;
     lyricActiveIndex = -1;
@@ -2383,7 +2403,9 @@
       for (let i = 0; i < lines.length; i++) {
         const l = lines[i] || {};
         html += '<div class="lyric-line" data-lyi="' + i + '"><div class="ly-main">' + esc(l.text || '') + '</div>' +
-          (l.tr ? '<div class="ly-tr">' + esc(l.tr) + '</div>' : '') + '</div>';
+          (l.tr ? '<div class="ly-tr">' + esc(l.tr) + '</div>' : '') +
+          '<button type="button" class="lyric-play-btn" data-lyric-play="' + i + '" aria-label="从这一句开始播放">' +
+          '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6L19 12Z"/></svg></button></div>';
       }
       box.innerHTML = html;
       lyricLineEls = Array.prototype.slice.call(box.querySelectorAll('.lyric-line'));
@@ -2442,27 +2464,76 @@
   let _nativeMediaSyncAt = 0;
   let _nativeMediaLastKey = '';
   let _nativeMediaTimer = 0;
-  let _nativeNotifChecked = false;
+  let _notifPromptedThisSession = false;
+  let _notifOpening = false;
+  let _notifGrantedToastShown = false;
+  let _notifDeniedToastAt = 0;
+
+  function nativeNotifStatus() {
+    try {
+      if (!window.AndroidNative || typeof window.AndroidNative.getMediaNotificationStatus !== 'function') return '';
+      return String(window.AndroidNative.getMediaNotificationStatus() || '');
+    } catch (_) { return ''; }
+  }
+  function scheduleNativeNotifSync() {
+    [500, 1500, 3200].forEach((ms) => setTimeout(() => {
+      if (nativeNotifStatus() === 'granted') { try { syncNativeMediaState(true); } catch (_) {} }
+    }, ms));
+  }
+  // V1.5.15：首次播放主动申请通知权限；授权/从设置返回后由原生回调立即刷新通知栏媒体卡片
   function ensureNativeMediaNotification() {
     try {
       if (!window.AndroidNative) return;
-      if (typeof window.AndroidNative.getMediaNotificationStatus === 'function') {
-        const st = String(window.AndroidNative.getMediaNotificationStatus() || '');
-        if (st === 'granted') { _nativeNotifChecked = true; return; }
+      if (typeof window.AndroidNative.getMediaNotificationStatus !== 'function') return;
+      const st = nativeNotifStatus();
+      if (st === 'granted') {
+        _notifPromptedThisSession = true;
+        try { syncNativeMediaState(true); } catch (_) {}
+        return;
       }
-      if (_nativeNotifChecked) return;
+      if (_notifPromptedThisSession || _notifOpening) return;
       if (typeof window.AndroidNative.ensureMediaNotificationPermission !== 'function') return;
-      const r = String(window.AndroidNative.ensureMediaNotificationPermission() || '');
-      _nativeNotifChecked = true;
-      if (r === 'requested') {
-        toast('请允许通知权限，通知栏才会显示播放控制');
-        setTimeout(() => { try { syncNativeMediaState(true); } catch (_) {} }, 1200);
-        setTimeout(() => { try { syncNativeMediaState(true); } catch (_) {} }, 3200);
+      _notifOpening = true;
+      _notifPromptedThisSession = true;
+      let r = '';
+      try {
+        r = String(window.AndroidNative.ensureMediaNotificationPermission() || '');
+      } finally { _notifOpening = false; }
+      if (r === 'granted') {
+        _notifGrantedToastShown = true;
+        try { syncNativeMediaState(true); } catch (_) {}
+        scheduleNativeNotifSync();
+      } else if (r === 'requested') {
+        toast('请允许通知权限，通知栏和锁屏才会显示播放控制');
+        scheduleNativeNotifSync();
       } else if (r === 'settings') {
-        toast('请在通知设置中开启随听音乐通知，恢复通知栏播放控制');
+        toast('请开启随听音乐的通知权限，返回后自动显示通知栏播放控制');
+        scheduleNativeNotifSync();
+      } else {
+        toast('申请通知权限失败，请到系统设置开启随听音乐通知');
       }
     } catch (_) {}
   }
+  // 原生权限弹窗确认 / 从系统设置返回前台时回调
+  window.__suitingNotifPermissionChanged = function () {
+    try {
+      const st = nativeNotifStatus();
+      if (st === 'granted') {
+        const first = !_notifGrantedToastShown;
+        _notifGrantedToastShown = true;
+        _notifPromptedThisSession = true;
+        try { syncNativeMediaState(true); } catch (_) {}
+        setTimeout(() => { try { syncNativeMediaState(true); } catch (_) {} }, 300);
+        if (first) toast('通知栏播放控制已开启');
+      } else if (_notifPromptedThisSession) {
+        const now = Date.now();
+        if (now - _notifDeniedToastAt > 4000) {
+          _notifDeniedToastAt = now;
+          toast('通知权限未开启，通知栏和锁屏不会显示播放控制；可在系统设置开启');
+        }
+      }
+    } catch (_) {}
+  };
   function buildNativeMediaPayload() {
     const track = getTrack(state.currentTrackId);
     if (!track) return null;
@@ -2650,6 +2721,7 @@
   }
   function closePlayer() {
     state.playerOpen = false;
+    hideLyricPlayButtons();
     el.player.classList.add('hidden');
     el.player.classList.remove('open-anim');
     schedulePersist();
@@ -7465,6 +7537,8 @@
     seekDrag.active = true;
     seekDrag.barEl = barEl;
     seekDrag.rect = rect;
+    const isPlayerBar = barEl === el.seek_bar;
+    if (isPlayerBar) showLyricPlayButtons();
     const update = (ev) => {
       const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
       seekDrag.ratio = ratio;
@@ -7477,19 +7551,25 @@
       ev.preventDefault();
       update(ev);
     };
-    const up = () => {
+    const up = (ev, cancelled) => {
       if (!seekDrag.active) return;
       seekDrag.active = false;
       barEl.removeEventListener('pointermove', move);
-      barEl.removeEventListener('pointerup', up);
-      barEl.removeEventListener('pointercancel', up);
+      barEl.removeEventListener('pointerup', onUp);
+      barEl.removeEventListener('pointercancel', onCancel);
       const dur = getDuration() || 0;
       const target = seekDrag.ratio * dur;
       seekTo(target);
+      if (isPlayerBar) {
+        if (cancelled) hideLyricPlayButtons();
+        else scheduleHideLyricPlayButtons(2600);
+      }
     };
+    const onUp = (ev) => up(ev, false);
+    const onCancel = (ev) => up(ev, true);
     barEl.addEventListener('pointermove', move);
-    barEl.addEventListener('pointerup', up);
-    barEl.addEventListener('pointercancel', up);
+    barEl.addEventListener('pointerup', onUp);
+    barEl.addEventListener('pointercancel', onCancel);
   }
 
   // =========================================================================
@@ -8083,18 +8163,20 @@
     // 点封面 / 歌词区域：切换「封面大图 ↔ 歌词」模式
     el.player_body.addEventListener('click', (e) => {
       if (e.target.closest('.lyric-line')) return;
+      hideLyricPlayButtons();
       if (e.target.closest('#player-cover-wrap')) { el.player.classList.add('lyrics-mode'); return; }
       if (el.player.classList.contains('lyrics-mode') && !el.player_lyrics.querySelector('.lyrics-placeholder')) {
         el.player.classList.remove('lyrics-mode');
       }
     });
-    // V1.5.12：点击任意歌词行，直接跳到该句时间点（暂停中则同时开始播放）
+    // V1.5.15：点击歌词行或右侧三角播放键，跳到该句时间点并开始播放；操作后隐藏三角键
     if (el.player_lyrics) el.player_lyrics.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.lyric-play-btn') : null;
       const row = e.target && e.target.closest ? e.target.closest('.lyric-line') : null;
       if (!row) return;
       const track = getTrack(state.currentTrackId);
       if (!track || !Array.isArray(track.lyrics)) return;
-      const idx = Number(row.dataset.lyi);
+      const idx = Number((btn && btn.dataset.lyricPlay) || row.dataset.lyi);
       const line = track.lyrics[idx];
       if (!line || typeof line.t !== 'number' || !isFinite(line.t)) return;
       e.preventDefault();
@@ -8106,6 +8188,7 @@
       seekTo(target);
       try { updateLyricHighlight(true); } catch (_) {}
       if (!state.isPlaying) togglePlay();
+      hideLyricPlayButtons();
       try { syncNativeMediaState(true); } catch (_) {}
     });
     // 播放页进度条拖动
