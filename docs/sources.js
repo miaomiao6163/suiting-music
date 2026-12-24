@@ -1848,7 +1848,7 @@
       try {
         const rows = await fetchPersonalizedCatalog(force);
         if (rows && rows.length >= 6) {
-          // V1.5.11：非强制刷新保持默认流优先用个性化歌单；强制刷新（旧直链过期）时和官方曲库合并，
+          // V1.5.12：非强制刷新保持默认流优先用个性化歌单；强制刷新（旧直链过期）时和官方曲库合并，
           // 否则旧池里的非个性化曲目找不到刷新地址会掉进慢速网络解析，出现「正在加载音源…」和跨源换台。
           if (!force) return rows;
           personalizedRows = rows;
@@ -1874,7 +1874,7 @@
       const now = Math.floor(Date.now() / 1000);
       ((j && j.tracks) || []).forEach((t) => {
         if (!t || !t.id || !t.audioUrl) return;
-        // V1.5.11：过期快照也保留曲目（解析阶段会刷新直链或走官方解析），避免网易云/QQ 整点刷新的几分钟空窗期
+        // V1.5.12：过期快照也保留曲目（解析阶段会刷新直链或走官方解析），避免网易云/QQ 整点刷新的几分钟空窗期
         // 被误判成空曲库而悄悄回退到汽水，导致设置里换了平台却不生效。
         const exp = Number(t.expireAt) || 0;
         const sid = String(t.sourceId || t.id);
@@ -1940,7 +1940,7 @@
   // 解析一个候选音源 → 可播放直链
   async function resolveCandidate(cand, quality) {
     if (!cand) return null;
-    // V1.5.11：酷我/酷狗候选容易出现「登录状态已过期，请重新登录」类失效，播放层不再解析这两个源，统一走汽水/网易云/QQ
+    // V1.5.12：酷我/酷狗候选容易出现「登录状态已过期，请重新登录」类失效，播放层不再解析这两个源，统一走汽水/网易云/QQ
     if (cand.source === 'kuwo' || cand.source === 'kugou') return null;
     // 官方推荐流静态快照（汽水/网易云/QQ）：优先用已验证直链；过期时刷新目录再取新直链
     if (cand.audioUrl) {
@@ -2011,7 +2011,7 @@
     if (track && (track.bili || track.source === 'bilibili' || (track.candidates || []).some(c => c && c.source === 'bilibili'))) return out;
     const existing = (track && Array.isArray(track.candidates)) ? track.candidates : [];
     existing.forEach(c => { if (c && c.sourceId) seen.add(c.source + ':' + c.sourceId); });
-    // V1.5.11：酷我/酷狗授权易过期且会返回登录提示，自动兜底彻底不再调用；扩展顺序跟随设置页选中的平台
+    // V1.5.12：酷我/酷狗授权易过期且会返回登录提示，自动兜底彻底不再调用；扩展顺序跟随设置页选中的平台
     const badSrc = (excludeSources || []).concat(['kugou', 'kuwo']);
     const allow = (opts && Array.isArray(opts.sources)) ? opts.sources : null;
     let srcList = allow
@@ -2046,7 +2046,7 @@
         tasks.push(searchSource(src, q, qi < 2 ? 8 : 5).catch(() => []));
       });
     });
-    // V1.5.11：先并行匹配一次静态完整曲库（汽水/网易云/QQ，带新鲜直链），旧歌单/喜欢里的失效酷我曲目
+    // V1.5.12：先并行匹配一次静态完整曲库（汽水/网易云/QQ，带新鲜直链），旧歌单/喜欢里的失效酷我曲目
     // 可以在网页版不用等慢搜索，直接优先换成汽水完整版；搜索作为补充继续并行跑。
     const catalogTasks = srcList.map((src) => {
       try {

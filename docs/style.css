@@ -524,7 +524,10 @@ input::selection, textarea::selection { background: rgba(255, 45, 111, .42); col
   mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 82%, transparent 100%);
 }
 .player-lyrics::-webkit-scrollbar { display: none; }
-.lyric-line { padding: 9px 0; transition: opacity .25s, transform .25s; opacity: .42; }
+.lyric-line { padding: 9px 0; transition: opacity .25s, transform .25s; opacity: .42; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.lyric-line:active { opacity: .78; }
+.lyric-line:hover { opacity: .72; }
+.lyric-line.active:hover { opacity: 1; }
 .ly-main { font-size: 16px; line-height: 1.5; font-weight: 600; color: #fff; }
 .ly-tr { margin-top: 3px; font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, .62); }
 .lyric-line.active { opacity: 1; transform: scale(1.04); }

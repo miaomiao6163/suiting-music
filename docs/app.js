@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.11 · app.js（歌词/音源版本隔离 + 自动音轨同步阈值校准 + Folia 风格四主题歌词舞台）
+   随听音乐 V1.5.12 · app.js（歌词点击跳转 + 通知栏媒体控制 + 更新安装器持久化修复）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.11';
-  const APP_VERSION_CODE = 10511;
+  const APP_VERSION = '1.5.12';
+  const APP_VERSION_CODE = 10512;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -1186,6 +1186,7 @@
     if (state.videoMode && feedVideoEl) { try { feedVideoEl.currentTime = sec; } catch (_) {} }
     else if (audioEl && activeSrc) { try { audioEl.currentTime = sec; } catch (_) {} }
     updateProgressUI();
+    try { syncNativeMediaState(true); } catch (_) {}
   }
 
   function applyResolution(track, cand, r) {
@@ -2434,6 +2435,45 @@
   }
 
   // =========================================================================
+  // V1.5.12：App 通知栏 / 系统媒体控制（Android 原生 MediaSession）
+  // =========================================================================
+  let _nativeMediaSyncAt = 0;
+  let _nativeMediaLastKey = '';
+  let _nativeMediaTimer = 0;
+  function buildNativeMediaPayload() {
+    const track = getTrack(state.currentTrackId);
+    if (!track) return null;
+    const dur = getDuration() || 0;
+    const cur = getCurrentTime() || 0;
+    return {
+      title: String(track.title || '未知歌曲'),
+      artist: String(track.artist || ''),
+      playing: !!state.isPlaying,
+      duration: Math.max(0, Math.round(dur * 1000)),
+      position: Math.max(0, Math.round(cur * 1000))
+    };
+  }
+  function syncNativeMediaState(force) {
+    try {
+      if (!window.AndroidNative || typeof window.AndroidNative.updateMediaState !== 'function') return;
+      const payload = buildNativeMediaPayload();
+      if (!payload) return;
+      const key = payload.title + '\n' + payload.artist + '\n' + (payload.playing ? '1' : '0') + '\n' + payload.duration;
+      const now = Date.now();
+      if (!force && key === _nativeMediaLastKey && now - _nativeMediaSyncAt < 4000) return;
+      if (!force && now - _nativeMediaSyncAt < 300) {
+        if (!_nativeMediaTimer) {
+          _nativeMediaTimer = setTimeout(() => { _nativeMediaTimer = 0; syncNativeMediaState(true); }, 320);
+        }
+        return;
+      }
+      _nativeMediaLastKey = key;
+      _nativeMediaSyncAt = now;
+      window.AndroidNative.updateMediaState(JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  // =========================================================================
   // 8. 进度条 & 传输 UI
   // =========================================================================
   let uiRaf = 0;
@@ -2482,6 +2522,7 @@
       if (feedRefs.dur && feedRefs.dur.textContent !== fdur) feedRefs.dur.textContent = fdur;
     }
     if (state.playerOpen) updateLyricHighlight(false);
+    if (window.AndroidNative && Date.now() - _nativeMediaSyncAt > 4000) { try { syncNativeMediaState(true); } catch (_) {} }
   }
 
   function updateTransportUI() {
@@ -2495,6 +2536,7 @@
     }
     const showTap = state.view === 'feed' && !!state.currentTrackId && !playing && !state._resolving && !state._resolvingVisible;
     if (el.feed_tap_play) el.feed_tap_play.classList.toggle('hidden', !showTap);
+    try { syncNativeMediaState(true); } catch (_) {}
   }
 
   function updateMiniVisibility() {
@@ -2521,6 +2563,7 @@
     refreshActiveFeedCard();
     if (state.playerOpen) renderPlayer();
     updateTransportUI();
+    try { syncNativeMediaState(true); } catch (_) {}
   }
 
   function renderPlayer() {
@@ -5184,11 +5227,41 @@
       return parseUpdateNativeState(window.AndroidNative.getUpdateDownloadState());
     } catch (_) { return null; }
   }
-  function requestNativeInstall() {
+  // V1.5.12：安装器结果可感知 + 失败可恢复（不再静默吞掉 startActivity 失败）
+  function describeInstallError(res) {
+    const r = String(res || '');
+    if (r.indexOf('need_permission') >= 0) return '请在系统设置中允许「随听音乐」安装未知应用，返回后再点「打开安装包」';
+    if (r.indexOf('missing') >= 0) return '安装包文件已不存在，请重新下载';
+    if (r.indexOf('uri') >= 0) return '安装包路径授权失败，请重新下载';
+    if (r.indexOf('no_context') >= 0) return '应用上下文异常，请重试';
+    return '调起系统安装器失败，请再点一次「打开安装包」';
+  }
+  function requestNativeInstall(manual) {
     try {
-      if (window.AndroidNative && typeof window.AndroidNative.installUpdate === 'function') {
-        window.AndroidNative.installUpdate();
-        return true;
+      if (window.AndroidNative) {
+        let res = '';
+        if (typeof window.AndroidNative.installUpdateWithResult === 'function') {
+          res = String(window.AndroidNative.installUpdateWithResult() || '');
+        } else if (typeof window.AndroidNative.installUpdate === 'function') {
+          window.AndroidNative.installUpdate();
+          res = 'ok';
+        } else return false;
+        if (res === 'ok') { _updateDl.installRequested = true; return true; }
+        _updateDl.installRequested = false;
+        if (res.indexOf('missing') >= 0) {
+          _updateDl.ready = false; _updateDl.complete = false; _updateDl.failed = true;
+          _updateDl.active = false; _updateDl.speed = 0; _updateDl.error = '安装包文件已不存在，请重新下载';
+          renderUpdateUI();
+          toast('安装包文件已不存在，请重新下载');
+          return false;
+        }
+        const msg = describeInstallError(res);
+        if (res.indexOf('need_permission') >= 0) {
+          toast(msg);
+        } else if (manual) {
+          toast(msg);
+        }
+        return false;
       }
     } catch (_) {}
     return false;
@@ -5335,7 +5408,11 @@
       // 下载完成自动拉起安装器：legacy 由 ApkDownloadReceiver 完成后直接拉起，避免重复弹两次
       if (justFinished && !_updateDl.installRequested && _updateDl.engine !== 'legacy') {
         _updateDl.installRequested = true;
-        setTimeout(() => { try { requestNativeInstall(); } catch (_) {} }, 450);
+        setTimeout(() => {
+          try {
+            if (!requestNativeInstall(false)) _updateDl.installRequested = false;
+          } catch (_) { _updateDl.installRequested = false; }
+        }, 450);
       }
     } else if (status === 16) {
       if (_updateDl.engine === 'legacy' && _updateDl.active) {
@@ -5396,7 +5473,7 @@
       downloaded: (status === 8 && total > 0) ? total : downloaded,
       total: total,
       pct: status === 8 ? 100 : (total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100 / total))) : 0),
-      status: status, installRequested: status === 8,
+      status: status, installRequested: false,
       mirrorList: Array.isArray(meta.mirrors) ? meta.mirrors.slice() : [],
       mirrorIndex: Number(meta.mirrorIndex || 0) || 0,
       attemptAt: Date.now(), lastProgressAt: 0, browserFallbackOpened: false
@@ -5405,20 +5482,35 @@
     if (_updateDl.active) startUpdateProgressPolling();
     return true;
   }
+  function nativeReadyMeta(st) {
+    const tag = String((st && st.tag) || '').trim();
+    if (!tag || cmpVer(tag, APP_VERSION) <= 0) return null;
+    return { tag: tag, apkName: 'SuiTing-Music-v' + tag + '.apk', url: '', mirrors: [] };
+  }
   function syncUpdateDownloadOnOpen(tag) {
     if (!window.AndroidNative) return false;
     const a = String(tag || '');
     const meta = loadUpdateMeta();
     let savedTag = '';
     try { savedTag = (meta && meta.tag) || localStorage.getItem('suiting-update-dl-tag') || ''; } catch (_) {}
-    if (savedTag !== a) return false;
+    if (savedTag !== a) {
+      const st = getUpdateNativeState();
+      if (!(st && Number(st.status || 0) === 8 && String(st.tag || '') === a)) return false;
+    }
     if (_updateDl.tag === a && (_updateDl.active || _updateDl.ready || _updateDl.failed)) { renderUpdateUI(); return true; }
-    const m = (meta && meta.tag === a) ? meta : { tag: a, apkName: '', url: '' };
+    const m = (meta && meta.tag === a) ? meta : { tag: a, apkName: 'SuiTing-Music-v' + a + '.apk', url: '', mirrors: [] };
     return adoptNativeState(m);
   }
   function restoreUpdateDownloadOnLaunch() {
     if (!window.AndroidNative) return;
-    const meta = loadUpdateMeta();
+    let meta = loadUpdateMeta();
+    if (!meta || !meta.tag) {
+      const st0 = getUpdateNativeState();
+      if (st0 && Number(st0.status || 0) === 8) {
+        const m0 = nativeReadyMeta(st0);
+        if (m0) { saveUpdateMeta(m0); meta = m0; }
+      }
+    }
     if (!meta || !meta.tag) return;
     // 上一个版本已安装完成后，旧下载任务标记自动清掉，不再显示悬浮条
     if (cmpVer(meta.tag, APP_VERSION) <= 0) { clearUpdateMeta(); return; }
@@ -5621,12 +5713,19 @@
       const meta = loadUpdateMeta();
       if (meta && meta.tag && cmpVer(meta.tag, APP_VERSION) > 0 && !_updateDl.active && !_updateDl.ready && !_updateDl.failed) adoptNativeState(meta);
       else if (_updateDl.active) refreshUpdateProgressFromNative();
+      else if (!_updateDl.ready && !_updateDl.failed) {
+        const st = getUpdateNativeState();
+        if (st && Number(st.status || 0) === 8) {
+          const m2 = (meta && meta.tag) ? meta : nativeReadyMeta(st);
+          if (m2) adoptNativeState(m2);
+        }
+      }
     }
     renderUpdateUI();
     openModal('modal-downloads');
   }
   function doMyDownloadAction() {
-    if (_updateDl.ready) { requestNativeInstall(); return; }
+    if (_updateDl.ready) { requestNativeInstall(true); return; }
     if (_updateDl.failed) {
       if (retryUpdateDownload()) return;
       toast('请先检查新版本后重试');
@@ -5690,7 +5789,7 @@
     if (P.isWeb) { try { location.reload(); } catch (_) {} return; }
     if (window.AndroidNative) {
       // 已下载完成：打开系统安装器
-      if (_updateDl.ready) { requestNativeInstall(); return; }
+      if (_updateDl.ready) { requestNativeInstall(true); return; }
       if (_updateDl.active) { openModal('modal-update'); toast('正在下载中，请稍候…'); return; }
       if (_updateDl.failed) { if (retryUpdateDownload()) return; }
     }
@@ -7925,6 +8024,26 @@
         el.player.classList.remove('lyrics-mode');
       }
     });
+    // V1.5.12：点击任意歌词行，直接跳到该句时间点（暂停中则同时开始播放）
+    if (el.player_lyrics) el.player_lyrics.addEventListener('click', (e) => {
+      const row = e.target && e.target.closest ? e.target.closest('.lyric-line') : null;
+      if (!row) return;
+      const track = getTrack(state.currentTrackId);
+      if (!track || !Array.isArray(track.lyrics)) return;
+      const idx = Number(row.dataset.lyi);
+      const line = track.lyrics[idx];
+      if (!line || typeof line.t !== 'number' || !isFinite(line.t)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const shift = Number(getLyricShift(track)) || 0;
+      let target = Math.max(0, line.t - shift);
+      const dur = getDuration() || 0;
+      if (dur > 0) target = Math.min(target, Math.max(0, dur - 0.15));
+      seekTo(target);
+      try { updateLyricHighlight(true); } catch (_) {}
+      if (!state.isPlaying) togglePlay();
+      try { syncNativeMediaState(true); } catch (_) {}
+    });
     // 播放页进度条拖动
     el.seek_bar.addEventListener('pointerdown', (e) => startSeekDrag(e, el.seek_bar));
 
@@ -8091,6 +8210,20 @@
       if (document.hidden) { persistNow(); return; }
       // V1.0.8：回到 App 时识别剪贴板里的分享链接
       setTimeout(() => { try { tryOpenClipboardShareLink(); } catch (_) {} }, 600);
+      // V1.5.12：切屏/切后台回来时同步原生更新状态与媒体控制卡片
+      setTimeout(() => {
+        try {
+          if (window.AndroidNative) {
+            const st = getUpdateNativeState();
+            const status = Number((st && st.status) || 0);
+            if (status === 8 && !_updateDl.ready) {
+              const meta = loadUpdateMeta();
+              if (meta && meta.tag) adoptNativeState(meta);
+            } else if (_updateDl.active) refreshUpdateProgressFromNative();
+            syncNativeMediaState(true);
+          }
+        } catch (_) {}
+      }, 350);
       if (state.view === 'mine' && state._mineTab) {
         if (webDlSupported()) refreshWebDownloads().then(() => renderDownloadPanes());
         else renderDownloadPanes();
@@ -8113,6 +8246,27 @@
       return false;
     };
     window.__androidBack = window.__suitingBack;
+
+    // V1.5.12：通知栏 / 系统媒体控制 / 耳机线控回传
+    window.__suitingNativeMediaAction = function (action) {
+      try {
+        const a = String(action || '');
+        if (a === 'next') { playNext(); return true; }
+        if (a === 'prev') { playPrev(); return true; }
+        if (a === 'toggle') { togglePlay(); return true; }
+        if (a === 'play') { if (!state.isPlaying) togglePlay(); return true; }
+        if (a === 'pause') { if (state.isPlaying) togglePlay(); return true; }
+        if (a.indexOf('seek:') === 0) {
+          const ms = Number(a.slice(5));
+          if (isFinite(ms) && ms >= 0) {
+            seekTo(ms / 1000);
+            if (!state.isPlaying) togglePlay();
+          }
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    };
 
     // 原生保活桥（可选）
     window.__suitingMinimize = function () {
