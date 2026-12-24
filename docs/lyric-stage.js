@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.9 · Folia 风格随听模式
+   随听音乐 V1.5.10 · Folia 风格随听模式
    - 流光 / 浮名 / 心象 / 云阶 / 莫奈 / 商籁 / 绘光 七款主题（商籁为刊版排版，绘光为舞台光束）
    - 七套背景（新增自定义图片）与轻量背景参数；跟随封面自动取色
    - 播放队列拼贴（Lattice）：Metro 风封面墙 + 当前歌曲展开卡片 + 实时歌词
@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var STAGE_VER = '1.5.9';
+  var STAGE_VER = '1.5.10';
   var THEME_KEY = 'suiting_lyric_theme_v1';
   var COLOR_KEY = 'suiting_lyric_stage_color_v1';
   var AUTO_COLOR_KEY = 'suiting_lyric_auto_color_v1';

@@ -1840,9 +1840,10 @@
     return rows;
   }
   const _platformFeedCache = {};
-  async function fetchPlatformCatalog(source, force) {
+  async function fetchPlatformCatalog(source, force, opts) {
     source = normalizeFeedSource(source);
-    if (source === 'qishui') {
+    const skipPersonalized = !!(opts && opts.skipPersonalized);
+    if (source === 'qishui' && !skipPersonalized) {
       try {
         const rows = await fetchPersonalizedCatalog(force);
         if (rows && rows.length >= 6) return rows;
@@ -1853,7 +1854,13 @@
     const c = _platformFeedCache[source];
     if (!force && c && (Date.now() - c.at < 2 * 60 * 1000)) return c.rows;
     const v = Math.floor(Date.now() / 300000);
-    const res = await fetch(file + '?v=' + v, { cache: 'no-store' });
+    // V1.5.10：安卓 App 资源包里没有这些同源 JSON，改从线上 Pages 读取；网页版仍读同源文件
+    let feedUrl = file;
+    try {
+      const P = window.SuiTingPlatform || {};
+      if (!P.isWeb) feedUrl = 'https://miaomiao6163.github.io/suiting-music/' + String(file).replace(/^\.\//, '');
+    } catch (_) {}
+    const res = await fetch(feedUrl + (feedUrl.indexOf('?') >= 0 ? '&' : '?') + 'v=' + v, { cache: 'no-store' });
     if (!res || !res.ok) throw new Error('FEED_HTTP_' + (res && res.status));
     const j = await res.json();
     const now = Math.floor(Date.now() / 1000);

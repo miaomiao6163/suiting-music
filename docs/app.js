@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.9 · app.js（歌词/音源版本隔离 + 自动音轨同步阈值校准 + Folia 风格四主题歌词舞台）
+   随听音乐 V1.5.10 · app.js（歌词/音源版本隔离 + 自动音轨同步阈值校准 + Folia 风格四主题歌词舞台）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.9';
-  const APP_VERSION_CODE = 10509;
+  const APP_VERSION = '1.5.10';
+  const APP_VERSION_CODE = 10510;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -211,7 +211,7 @@
   ];
   function feedSourceSubText(opt) {
     if (!opt) return '';
-    return opt.id === 'qishui' ? '当前：汽水音乐 · 个性化发现（按你的歌单）' : ('当前：' + opt.name + ' · 官方推荐流');
+    return opt.id === 'qishui' ? '当前：汽水音乐 · 各分类 70% 优先推荐（按你的歌单）' : ('当前：' + opt.name + ' · 各分类 70% 优先推荐');
   }
   function feedSourceOption(id) {
     const safe = (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(id) : (String(id || 'qishui') === 'netease' || String(id || 'qishui') === 'qq' ? String(id) : 'qishui');
@@ -308,6 +308,7 @@
     feedPools: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [], video: [] },
     feedIndex: { pop: 0, familiar: 0, fresh: 0, game: 0, fit: 0, jp: 0, video: 0 },
     feedPoolAt: {},
+    feedModeFix: 0,
     feedUsedKws: { pop: [], familiar: [], fresh: [], game: [], fit: [], jp: [], video: [] },
     unplayable: {},
     _autoSkipAt: 0,
@@ -649,6 +650,7 @@
       feedPools: state.feedPools,
       feedIndex: state.feedIndex,
       feedPoolAt: state.feedPoolAt,
+      feedModeFix: state.feedModeFix || 0,
       quality: state.quality,
       playMode: state.playMode,
       favorites: state.favorites,
@@ -770,6 +772,16 @@
         state.feedPoolAt.video = 0;
       }
       if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: normalizeBgSetting(raw.settings.likesBg), speed: normalizeSpeed(raw.settings.speed), feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(raw.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(raw.settings.feedPlatform) ? raw.settings.feedPlatform : 'qishui') };
+      // V1.5.10：旧版把熟悉/新鲜/打游戏/动感健身/日语都缓存成了纯 QQ 不可播歌单（会无限跳歌加载），升级后清空这些池立即按选中平台重建；默认与视频池保留
+      if (Number(raw.feedModeFix || 0) < 1) {
+        ['familiar', 'fresh', 'game', 'fit', 'jp'].forEach((m) => {
+          state.feedPools[m] = [];
+          state.feedIndex[m] = 0;
+          state.feedPoolAt[m] = 0;
+          state.feedUsedKws[m] = [];
+        });
+      }
+      state.feedModeFix = 1;
       if (Array.isArray(raw.searchHistory)) state.searchHistory = raw.searchHistory.filter(Boolean).slice(0, 12);
       if (Array.isArray(raw.queue)) state.queue = raw.queue.filter(Boolean);
       state.queueIndex = Number.isInteger(raw.queueIndex) ? raw.queueIndex : -1;
@@ -2610,7 +2622,7 @@
     const box = el.feed_loading;
     if (box) {
       let text = '';
-      if (state.view === 'feed' && state.feedLoadingMode && state.feedMode === state.feedLoadingMode) {
+      if (state.view === 'feed' && state.feedLoadingMode && state.feedMode === state.feedLoadingMode && !state._feedLoadingSilent) {
         text = state._feedLoadingText || ('正在为「' + (MODES[state.feedMode] ? MODES[state.feedMode].name : '') + '」挑选歌曲…');
       }
       if (text) {
@@ -2636,24 +2648,144 @@
     const h = String(location.hostname || '');
     return !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(h);
   }
+  function feedModePrimarySource() {
+    try { return S.normalizeFeedSource(state.settings && state.settings.feedPlatform); } catch (_) { return 'qishui'; }
+  }
   function feedSourceWeights() {
-    // 网页版部署在 GitHub Pages 时只有 QQ（vkeys）接口可直接跨域：
-    // 默认 pop 流另外读取同源 qishui_catalog.json 提供 70% 汽水曲目，这里只负责 QQ 的 30% 搜索
-    if (webDirectOnly()) return { qq: 1 };
-    const sp = (state.taste && state.taste.sourcePlays) || {};
-    let top = '', topN = 0, total = 0;
-    Object.keys(sp).forEach((k) => { const v = Number(sp[k]) || 0; total += v; if (v > topN) { topN = v; top = k; } });
-    let primary = 'qishui';
-    // 常听某平台：次数 >= 6 且占全部主动播放的 40% 以上
-    if (top && top !== 'qishui' && topN >= 6 && total > 0 && topN >= total * 0.4) primary = top;
+    // V1.5.10：所有随听分类都遵守设置里选中的平台：该平台固定 70%，其余平台分 30%。
+    // 之前网页版强制返回 { qq: 1 }，导致熟悉/新鲜/打游戏/动感健身/日语全部变成 QQ 搜索流。
+    const primary = feedModePrimarySource();
     const w = {};
     w[primary] = 0.7;
-    const second = primary === 'netease' ? 'qishui' : 'netease';
-    w[second] = (w[second] || 0) + 0.2;
-    // 酷狗解析已失效；酷我接口经常返回「登录已过期」→ 两者都不再占刷歌比例（只留汽水 / 网易云 / QQ）
-    const others = S.SOURCE_ORDER.filter((s) => s !== primary && s !== second && s !== 'kugou' && s !== 'kuwo');
-    others.forEach((s) => { w[s] = 0.1 / others.length; });
+    const others = ['qishui', 'netease', 'qq'].filter((s) => s !== primary);
+    if (others[0]) w[others[0]] = 0.2;
+    if (others[1]) w[others[1]] = 0.1;
     return w;
+  }
+  // —— V1.5.10：公开网页版用同源静态曲库为所有分类构造「选中平台 70% + 其它平台 30%」推荐流 ——
+  function feedModeKeywordTokens(kws) {
+    const out = [];
+    (kws || []).forEach((k) => {
+      String(k || '').toLowerCase().split(/[\s,，、/|()（）\-–—]+/).forEach((w) => {
+        if (w && w.length >= 2 && out.indexOf(w) < 0) out.push(w);
+      });
+    });
+    return out;
+  }
+  const FEED_MODE_MATCH_RULES = {
+    game: /phonk|funk|hardstyle|dubstep|edm|remix|dj|电音|舞曲|高能|燃|战歌|boss|epic|rap|trap|bass|cyber|game|游戏|动漫|anime|rock|metal/i,
+    fit: /remix|dj|舞曲|电音|高能|节奏|健身|workout|gym|run|dance|disco|funk|phonk|house|tabata|燃|bass|club|party|卡点|慢摇|蹦迪/i,
+    jp: /[ぁ-んァ-ヶ一-龯]|yoasobi|米津|aimer|ado|radwimps|lisa|king gnu|藤井|あいみょん|ヨルシカ|真夜中|j-?pop|jpop|日语|日文|动漫|anime/i,
+    fresh: /爵士|jazz|民谣|folk|摇滚|rock|灵魂|soul|city ?pop|bossa|乡村|country|后摇|post|funk|disco|古典|classical|钢琴|piano|日语|韩语|r&b|电子|electronic|雷鬼|reggae|拉丁|latin|蓝调|blues|世界|world|独立|indie/i
+  };
+  function feedCatalogTrackText(t) {
+    const c = (t && t.candidates && t.candidates[0]) || {};
+    const meta = c.meta || (t && t.meta) || {};
+    return [t && t.title, t && t.artist, t && t.album, meta.reason, meta.seedArtist, (meta.qsStyles || []).join(' ')]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+  // V1.5.10：随听各分类只听完整版，带「试听」标记或 preview 的候选不进池（和默认模式同款完整音源曲库）
+  function isPreviewFeedTrack(t) {
+    if (!t) return true;
+    const c = (t.candidates && t.candidates[0]) || {};
+    const meta = c.meta || t.meta || {};
+    const tag = String(t.qualityTag || c.qualityTag || '');
+    if (t.preview || c.preview || meta.preview) return true;
+    if (/试听|preview|60s/i.test(tag)) return true;
+    return false;
+  }
+  function rankCatalogForMode(rows, mode, kws) {
+    const tokens = feedModeKeywordTokens(kws);
+    const rule = FEED_MODE_MATCH_RULES[mode] || null;
+    const famSet = familiarArtistSet();
+    const histSet = new Set(state.history || []);
+    const favSet = new Set(state.favorites || []);
+    const scored = (rows || []).map((t) => {
+      if (!t || !t.id) return null;
+      const text = feedCatalogTrackText(t);
+      let s = Math.random() * 1.2;
+      tokens.forEach((tok) => { if (text.indexOf(tok) >= 0) s += 3; });
+      if (rule && rule.test(text)) s += 2;
+      const ak = S.primaryArtistKey ? S.primaryArtistKey(t.artist) : String(t.artist || '').toLowerCase();
+      const isFam = !!(ak && famSet.has(ak));
+      if (mode === 'familiar') { if (isFam) s += 6; }
+      else if (mode === 'fresh') {
+        if (isFam) s -= 4;
+        if (histSet.has(t.id) || favSet.has(t.id)) s -= 3;
+      }
+      return { t: t, s: s };
+    }).filter(Boolean);
+    scored.sort((a, b) => b.s - a.s);
+    return scored.map((x) => x.t);
+  }
+  async function fetchStaticPlatformRows(src) {
+    const jobs = [];
+    try {
+      if (src === 'qishui') {
+        if (S.fetchPersonalizedCatalog) jobs.push(withSoftTimeout(S.fetchPersonalizedCatalog(false), 4600).catch(() => []));
+        if (S.fetchPlatformCatalog) jobs.push(withSoftTimeout(S.fetchPlatformCatalog('qishui', false, { skipPersonalized: true }), 4600).catch(() => []));
+      } else if (S.fetchPlatformCatalog) {
+        jobs.push(withSoftTimeout(S.fetchPlatformCatalog(src, false), 4600).catch(() => []));
+      }
+    } catch (_) { return []; }
+    if (!jobs.length) return [];
+    const got = await Promise.all(jobs);
+    let rows = [];
+    got.forEach((a) => { if (Array.isArray(a)) rows = rows.concat(a); });
+    try { return S.dedupeAndMerge(rows).filter((t) => !isPreviewFeedTrack(t)); } catch (_) { return rows.filter((t) => !isPreviewFeedTrack(t)); }
+  }
+  function mixPrimaryByRatio(primaryRows, secondaryRows, total, ratio) {
+    total = total || 26; ratio = ratio || 0.7;
+    const seen = new Set();
+    const takeUnique = (rows) => {
+      const out = [];
+      (rows || []).forEach((t) => {
+        if (!t || !t.id) return;
+        const key = String(t.title || '').toLowerCase().replace(/\s+/g, '') + '|' + String(t.artist || '').toLowerCase().replace(/\s+/g, '');
+        if (seen.has(key)) return;
+        seen.add(key); out.push(t);
+      });
+      return out;
+    };
+    const p = takeUnique(primaryRows);
+    const s = takeUnique(secondaryRows);
+    if (!p.length) return s.slice(0, total);
+    if (!s.length) return p.slice(0, total);
+    let pTarget = Math.min(p.length, Math.round(total * ratio));
+    let sTarget = Math.min(s.length, total - pTarget);
+    if (pTarget + sTarget < total) pTarget = Math.min(p.length, total - sTarget);
+    let pi = 0, si = 0, out = [], acc = 0.35;
+    while (out.length < total && (pi < pTarget || si < sTarget)) {
+      if (pi >= pTarget) { out.push(s[si++]); continue; }
+      if (si >= sTarget) { out.push(p[pi++]); continue; }
+      acc += ratio;
+      if (acc >= 0.999999) { out.push(p[pi++]); acc -= 1; } else out.push(s[si++]);
+    }
+    return out;
+  }
+  async function fetchStaticModeFeedRows(mode, kws, maxItems, excludeIds) {
+    const primarySrc = feedModePrimarySource();
+    const otherSrcs = ['qishui', 'netease', 'qq'].filter((s) => s !== primarySrc);
+    const primaryP = fetchStaticPlatformRows(primarySrc);
+    const secondaryPs = otherSrcs.map((s) => fetchStaticPlatformRows(s).catch(() => []));
+    const both = await Promise.all([primaryP, Promise.all(secondaryPs)]);
+    const primaryRaw = both[0] || [];
+    let secondaryRaw = [];
+    (both[1] || []).forEach((a) => { if (Array.isArray(a)) secondaryRaw = secondaryRaw.concat(a); });
+    const ex = (excludeIds && excludeIds.size) ? excludeIds : null;
+    const withoutSeen = (rows) => ex ? (rows || []).filter((t) => t && !ex.has(t.id)) : (rows || []);
+    const primary = rankCatalogForMode(withoutSeen(primaryRaw), mode, kws);
+    const secondary = shuffle(rankCatalogForMode(withoutSeen(secondaryRaw), mode, kws).slice());
+    return mixPrimaryByRatio(primary, secondary, maxItems || 26, 0.7);
+  }
+  function filterFreshModeTracks(mode, mixed) {
+    if (mode !== 'fresh' || !Array.isArray(mixed) || mixed.length < 10) return mixed;
+    const famSet = familiarArtistSet();
+    const filtered = mixed.filter((t) => {
+      const ak = S.primaryArtistKey ? S.primaryArtistKey(t && t.artist) : String((t && t.artist) || '').toLowerCase();
+      return !(ak && famSet.has(ak));
+    });
+    return filtered.length >= 8 ? filtered : mixed;
   }
 
   // 「熟悉」模式：从常听歌单/最近播放里取常听歌手 + 常听风格词
@@ -2706,6 +2838,7 @@
       if (!t || !t.id || seen.has(t.id)) continue;
       if (state.blocked.includes(t.id)) continue;
       if (state.unplayable && state.unplayable[t.id]) continue;
+      if (isPreviewFeedTrack(t)) continue;
       if (t.duration && t.duration < 25) continue;
       seen.add(t.id);
       registerRemote(t);
@@ -2756,6 +2889,11 @@
     const loadSeq = (state._feedLoadSeq || 0) + 1;
     state._feedLoadSeq = loadSeq;
     state.feedLoadingMode = mode;
+    state._feedLoadingSilent = !!opts.append;
+    if (opts.refresh) {
+      if (!state._feedNoMoreAt) state._feedNoMoreAt = {};
+      delete state._feedNoMoreAt[mode];
+    }
     state._feedLoadingText = opts.refresh
       ? ('正在重新挑选「' + MODES[mode].name + '」…')
       : ('正在为「' + MODES[mode].name + '」挑选歌曲…');
@@ -2843,11 +2981,67 @@
         return;
       }
 
+      // V1.5.10：熟悉/新鲜/打游戏/动感健身/日语全部分类统一改用默认模式同款「完整音源曲库」逻辑：
+      // 按设置选中的平台占 70%（公开网页版读同源静态曲库，App 读线上曲库），其它平台分 30%，
+      // 过滤试听/preview 条目；不再只搜 QQ 导致整池 QQ 不可播、无限加载跳歌和 60s 试听。
+      {
+        const src = feedModePrimarySource();
+        const srcLabel = S.SOURCE_LABELS[src] || '推荐';
+        state._feedLoadingText = '正在按「' + srcLabel + '」70% 比例挑选「' + MODES[mode].name + '」…';
+        updateFeedLoadingUI();
+        const seenForBatch = opts.refresh ? null : new Set(pool);
+        let mixed = [];
+        try { mixed = await fetchStaticModeFeedRows(mode, kwsUse, opts.refresh ? 28 : 24, seenForBatch); } catch (_) { mixed = []; }
+        if (state._feedLoadSeq !== loadSeq) return;
+        mixed = filterFreshModeTracks(mode, mixed);
+        const addedIds = addTracksToFeedPool(mode, mixed, pool, opts, opts.refresh ? 26 : 22);
+        if (!addedIds.length && !mixed.length) {
+          try {
+            const retryMixed = await fetchStaticModeFeedRows(mode, kwsUse, 26, seenForBatch);
+            if (state._feedLoadSeq !== loadSeq) return;
+            const retryIds = addTracksToFeedPool(mode, filterFreshModeTracks(mode, retryMixed), pool, opts, opts.refresh ? 26 : 22);
+            if (retryIds.length) {
+              state.feedPools[mode] = opts.refresh ? retryIds : pool.concat(retryIds);
+              if (opts.refresh) state.feedIndex[mode] = 0;
+              state.feedPoolAt[mode] = Date.now();
+              schedulePersist();
+              state.feedLoadingMode = '';
+              updateFeedLoadingUI();
+              if (state.view === 'feed' && state.feedMode === mode) {
+                renderFeed();
+                if (opts.refresh || opts.autoplay) onFeedIndexChange();
+              }
+              return;
+            }
+          } catch (_) {}
+        }
+        state.feedPools[mode] = opts.refresh ? addedIds : pool.concat(addedIds);
+        if (opts.refresh) state.feedIndex[mode] = 0;
+        state.feedPoolAt[mode] = Date.now();
+        if (!addedIds.length && opts.append) {
+          if (!state._feedNoMoreAt) state._feedNoMoreAt = {};
+          state._feedNoMoreAt[mode] = Date.now();
+        }
+        schedulePersist();
+        state.feedLoadingMode = '';
+        updateFeedLoadingUI();
+        if (state.view === 'feed' && state.feedMode === mode) {
+          renderFeed();
+          if (opts.refresh || opts.autoplay) onFeedIndexChange();
+        }
+        if (state._feedRefreshPending) {
+          state._feedRefreshPending = false;
+          loadFeedBatch(mode, { refresh: true, autoplay: true });
+        }
+        if (!addedIds.length && !opts.append) toast('推荐加载失败，稍后再试');
+        return;
+      }
+
       const tasks = kwsUse.map((kw) => searchFeedByWeights(kw, 18, 3400).catch(() => []));
       if (mode !== 'familiar') topTasteArtists(2).forEach((a) => tasks.push(searchFeedByWeights(a, 8, 2600).catch(() => [])));
-      const freshAvoid = (mode === 'fresh') ? familiarArtistSet() : null;
       const batches = await Promise.all(tasks);
-      const mixed = interleaveShuffle(batches);
+      let mixed = interleaveShuffle(batches);
+      mixed = filterFreshModeTracks(mode, mixed);
       const addedIds = addTracksToFeedPool(mode, mixed, pool, opts, opts.refresh ? 26 : 22);
       if (state._feedLoadSeq !== loadSeq) return;
       if (opts.refresh) {
@@ -2877,6 +3071,7 @@
   function loadMoreFeed(mode) {
     mode = mode || state.feedMode;
     if (state.feedLoadingMode === mode) return;
+    if (state._feedNoMoreAt && state._feedNoMoreAt[mode] && (Date.now() - state._feedNoMoreAt[mode] < 6 * 3600 * 1000)) return;
     const pool = state.feedPools[mode] || [];
     if (pool.length >= MODE_POOL_MAX) return;
     loadFeedBatch(mode, { append: true });
@@ -4259,19 +4454,220 @@
     const name = '「' + (track.title || '未知歌曲') + (track.artist ? ' - ' + track.artist : '') + '」';
     return link ? (name + ' 我在随听音乐听到这首歌，分享给你：' + link) : (name + ' 我在随听音乐听到这首歌');
   }
-  // V1.0.9：分享面板同时支持「单曲」和「歌单」
+  // V1.5.10：歌单分享改为「随听短链接」（形如 歌单｜我的喜欢 https://.../#p=xxxx）
+  // 1) 把整张歌单（含全部 210 首的标题/歌手/音源候选/B站信息）打包上传到公共文本暂存，生成 9 位短码；
+  // 2) 上传失败时回退为 gzip+base64 自包含链接（#pd=...），再失败回退为包含全部歌曲的完整文字；
+  // 3) 对方粘贴链接或直接点开链接，App 直接还原每首歌（不再逐首搜索，也不会卡在 60 首上限）。
+  const SUITING_SHARE_BASE = 'https://miaomiao6163.github.io/suiting-music/';
+  function shareCandidateSlim(c, t) {
+    if (!c || !c.source) return null;
+    const srcMeta = c.meta || {};
+    const meta = {};
+    ['trackId', 'urlId', 'mid', 'bvid', 'cid', 'page', 'part', 'picId', 'lyricId', 'qsStyles', 'reason', 'seedArtist', 'vid', 'videoId'].forEach((k) => {
+      if (srcMeta[k] !== undefined && srcMeta[k] !== '' && srcMeta[k] !== null) meta[k] = srcMeta[k];
+    });
+    let sid = String(c.sourceId || meta.trackId || meta.urlId || meta.mid || (meta.bvid ? (meta.bvid + ':' + meta.cid) : '') || '');
+    if (!sid) return null;
+    return {
+      source: c.source, sourceId: sid,
+      title: c.title || t.title || '', artist: c.artist || t.artist || '',
+      album: c.album || '', coverUrl: c.coverUrl || '', duration: Number(c.duration) || 0,
+      qualityTag: c.qualityTag || '', preview: false, meta: meta
+    };
+  }
+  function shareTrackSlim(t) {
+    if (!t || t.isLocal) return null;
+    const cands = (t.candidates || []).map((c) => shareCandidateSlim(c, t)).filter(Boolean);
+    let bili = null;
+    if (t.bili && t.bili.bvid && t.bili.cid) {
+      bili = {
+        bvid: t.bili.bvid, cid: t.bili.cid, page: Number(t.bili.page) || 1, part: t.bili.part || '',
+        title: t.bili.title || t.title || '', artist: t.bili.artist || t.artist || '',
+        coverUrl: t.bili.coverUrl || t.coverUrl || '', duration: Number(t.bili.duration) || Number(t.duration) || 0,
+        qualityTag: t.bili.qualityTag || 'B站音频', videoTitle: t.bili.videoTitle || '', owner: t.bili.owner || ''
+      };
+    }
+    if (!cands.length && !bili && !t.isVideo) return null;
+    const item = {
+      id: t.id, title: t.title || '', artist: t.artist || '', album: t.subtitle || '',
+      coverUrl: t.coverUrl || '', duration: Number(t.duration) || 0,
+      source: t.source || (cands[0] && cands[0].source) || '', sourceName: t.sourceName || '',
+      qualityTag: t.qualityTag || '', preview: false, candidates: cands
+    };
+    if (bili) item.bili = bili;
+    if (t.isVideo) { item.isVideo = true; item.videoUrl = t.videoUrl || ''; }
+    return item;
+  }
+  function buildPlaylistSharePayload(name, tracks) {
+    const items = [];
+    (tracks || []).forEach((t) => { const x = shareTrackSlim(t); if (x) items.push(x); });
+    return { v: 1, kind: 'suiting-playlist', name: String(name || '分享歌单'), at: Date.now(), tracks: items };
+  }
+  function buildFullPlaylistShareText(name, tracks) {
+    const list = (tracks || []).map((t, i) => (i + 1) + '. ' + (t.title || '未知歌曲') + (t.artist ? ' - ' + t.artist : ''));
+    return '我在随听音乐分享歌单「' + name + '」（' + (tracks || []).length + ' 首）：\n' + (list.join('\n') || '（空歌单）') +
+      '\n—— 复制这段文字，在随听音乐「我的 → 导入」里粘贴，就能把整个歌单导入收听';
+  }
+  function gzipToB64Url(str) {
+    if (typeof CompressionStream === 'undefined' || typeof Response === 'undefined') return Promise.resolve('');
+    try {
+      const cs = new CompressionStream('gzip');
+      const w = cs.writable.getWriter();
+      w.write(new TextEncoder().encode(str)); w.close();
+      return new Response(cs.readable).arrayBuffer().then((buf) => {
+        const b = new Uint8Array(buf); let bin = '';
+        for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      }).catch(() => '');
+    } catch (_) { return Promise.resolve(''); }
+  }
+  function gunzipFromB64Url(b64) {
+    if (typeof DecompressionStream === 'undefined' || typeof Response === 'undefined') return Promise.reject(new Error('当前系统版本不支持压缩分享链接，请升级系统或粘贴完整文字'));
+    try {
+      let s = String(b64 || '').replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      const bin = atob(s); const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const ds = new DecompressionStream('gzip');
+      const w = ds.writable.getWriter(); w.write(bytes); w.close();
+      return new Response(ds.readable).text().then((txt) => JSON.parse(txt));
+    } catch (_) { return Promise.reject(new Error('压缩分享链接内容损坏，请让好友重新分享')); }
+  }
+  async function uploadPlaylistSharePayload(payload) {
+    const json = JSON.stringify(payload);
+    // 首选 dpaste：允许跨域、保留 365 天，返回 9 位短码
+    try {
+      if (typeof fetch === 'function') {
+        const body = new URLSearchParams();
+        body.set('content', json); body.set('syntax', 'json'); body.set('expiry_days', '365');
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 9000) : 0;
+        let r = null;
+        try {
+          r = await fetch('https://dpaste.com/api/v2/', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(), signal: ctrl ? ctrl.signal : undefined
+          });
+        } finally { if (timer) clearTimeout(timer); }
+        if (r && r.ok) {
+          const t = (await r.text()).trim();
+          const m = t.match(/https?:\/\/dpaste\.com\/([A-Za-z0-9]{4,})/);
+          if (m) return { link: SUITING_SHARE_BASE + '#p=' + m[1], kind: 'short', id: m[1] };
+        }
+      }
+    } catch (_) {}
+    // 备用：自包含 gzip+base64 链接（不依赖第三方，链接较长但能直接还原整张歌单）
+    try {
+      const b64 = await gzipToB64Url(json);
+      if (b64 && b64.length <= 16000) return { link: SUITING_SHARE_BASE + '#pd=' + b64, kind: 'inline' };
+    } catch (_) {}
+    return null;
+  }
+  async function fetchSharedPlaylistPayloadById(id) {
+    const clean = String(id || '').replace(/[^A-Za-z0-9]/g, '');
+    if (!clean) throw new Error('分享链接不完整');
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 12000) : 0;
+    let r = null;
+    try {
+      r = await fetch('https://dpaste.com/' + clean + '.txt', { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+    } catch (_) { throw new Error('分享短链接读取失败，请检查网络后重试'); }
+    finally { if (timer) clearTimeout(timer); }
+    if (!r || !r.ok) throw new Error('分享短链接已失效（' + ((r && r.status) || '网络错误') + '），请让好友重新分享');
+    const txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch (_) {}
+    if (!j || typeof j !== 'object' || !Array.isArray(j.tracks)) throw new Error('这个链接不是有效的随听歌单分享链接');
+    return j;
+  }
+  function shareTrackFromItem(it) {
+    if (!it || !it.title) return null;
+    const title = String(it.title || '未知歌曲');
+    const artist = String(it.artist || '未知歌手');
+    const cands = [];
+    (it.candidates || []).forEach((c) => {
+      if (!c || !c.source) return;
+      const meta = {};
+      ['trackId', 'urlId', 'mid', 'bvid', 'cid', 'page', 'part', 'picId', 'lyricId', 'qsStyles', 'reason', 'seedArtist', 'vid', 'videoId'].forEach((k) => {
+        if (c.meta && c.meta[k] !== undefined && c.meta[k] !== '' && c.meta[k] !== null) meta[k] = c.meta[k];
+      });
+      const sid = String(c.sourceId || meta.trackId || meta.urlId || meta.mid || (meta.bvid ? (meta.bvid + ':' + meta.cid) : '') || '');
+      if (!sid) return;
+      cands.push({
+        source: c.source, sourceId: sid, title: c.title || title, artist: c.artist || artist,
+        album: c.album || it.album || '', coverUrl: c.coverUrl || it.coverUrl || '',
+        duration: Number(c.duration) || Number(it.duration) || 0, audioUrl: '',
+        qualityTag: c.qualityTag || it.qualityTag || '高音质', preview: false, meta: meta
+      });
+    });
+    let bili = null;
+    if (it.bili && it.bili.bvid && it.bili.cid) {
+      bili = Object.assign({}, it.bili);
+      if (!bili.title) bili.title = title;
+      if (!bili.artist) bili.artist = artist;
+      if (!bili.coverUrl) bili.coverUrl = it.coverUrl || '';
+      if (!Number(bili.duration)) bili.duration = Number(it.duration) || 0;
+      bili.url = ''; bili.urls = []; bili.urlAt = 0;
+    }
+    if (bili && !cands.some((c) => c.source === 'bilibili')) {
+      cands.unshift({
+        source: 'bilibili', sourceId: bili.bvid + ':' + String(bili.cid), title, artist,
+        album: '哔哩哔哩 · ' + bili.bvid, coverUrl: it.coverUrl || bili.coverUrl || '',
+        duration: Number(it.duration) || Number(bili.duration) || 0, audioUrl: '',
+        qualityTag: bili.qualityTag || 'B站音频', preview: false,
+        meta: { bvid: bili.bvid, cid: bili.cid, page: Number(bili.page) || 1, part: bili.part || '' }
+      });
+    }
+    const src = it.source || (cands[0] && cands[0].source) || (bili ? 'bilibili' : 'qishui');
+    let id = String(it.id || '');
+    if (!id) {
+      if (bili) id = 'bili:' + bili.bvid + ':' + String(bili.cid || '');
+      else id = S.trackId(title, artist, it.album || '');
+    }
+    return {
+      id: id, title: title, artist: artist, subtitle: it.album || '',
+      coverUrl: it.coverUrl || (cands[0] && cands[0].coverUrl) || '', duration: Number(it.duration) || 0,
+      source: src, sourceName: it.sourceName || S.SOURCE_LABELS[src] || src, isRemote: true,
+      candidates: cands, activeCandidateIndex: 0, audioUrl: '', qualityTag: '', preview: false,
+      isVideo: !!it.isVideo, videoUrl: it.videoUrl || '', bili: bili
+    };
+  }
+  function tracksFromSharePayload(payload) {
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.tracks)) throw new Error('分享歌单内容格式不正确');
+    const out = []; const seen = new Set();
+    payload.tracks.forEach((it) => {
+      const t = shareTrackFromItem(it);
+      if (!t || !t.id || seen.has(t.id)) return;
+      if (!(t.candidates && t.candidates.length) && !t.isVideo) return;
+      seen.add(t.id); out.push(t);
+    });
+    return out;
+  }
+  function playlistShareTracks(st) {
+    return { name: pdNameOf(st), tracks: pdGetIds(st).map(getTrack).filter(Boolean) };
+  }
   function getShareInfo() {
     if (state._shareKind === 'playlist' && state._sharePlaylist) {
       const st = state._sharePlaylist;
       const name = pdNameOf(st);
       const tracks = pdGetIds(st).map(getTrack).filter(Boolean);
-      const lines = tracks.slice(0, 150).map((t, i) => (i + 1) + '. ' + (t.title || '未知歌曲') + (t.artist ? ' - ' + t.artist : ''));
-      const more = tracks.length > 150 ? ('\n…（还有 ' + (tracks.length - 150) + ' 首）') : '';
-      const text = '我在随听音乐分享歌单「' + name + '」（' + tracks.length + ' 首）：\n' + (lines.join('\n') || '（空歌单）') + more +
-        '\n—— 复制这段文字，在随听音乐「我的 → 导入」里粘贴，就能把整个歌单导入收听';
+      const cache = state._sharePlaylistCache || null;
+      if (cache && cache.url) {
+        const text = '歌单｜' + name + ' ' + cache.url;
+        return {
+          kind: 'playlist', title: '歌单「' + name + '」', link: cache.url, text: text,
+          preview: '共 ' + tracks.length + ' 首 · ' + cache.url
+        };
+      }
+      if (cache && cache.fallbackText) {
+        return {
+          kind: 'playlist', title: '歌单「' + name + '」', link: '', text: cache.fallbackText,
+          preview: '共 ' + tracks.length + ' 首 · 短链接生成失败，已改为完整文字分享（包含全部 ' + tracks.length + ' 首，不再截断）'
+        };
+      }
       return {
-        kind: 'playlist', title: '歌单「' + name + '」', link: '', text: text,
-        preview: '共 ' + tracks.length + ' 首 · 已生成歌单分享内容，点「复制链接」发给好友，对方在随听音乐「我的 → 导入」里粘贴即可收听'
+        kind: 'playlist', title: '歌单「' + name + '」', link: '', text: '',
+        preview: '共 ' + tracks.length + ' 首 · 正在生成随听短链接…'
       };
     }
     const track = getTrack(state._shareTrackId || state.currentTrackId);
@@ -4282,15 +4678,64 @@
       preview: link ? ('链接：' + link) : '这首本地音乐没有在线链接，可直接分享文字给好友'
     };
   }
+  function refreshSharePreview() {
+    if (!el.share_link_preview) return;
+    const info = getShareInfo();
+    el.share_link_preview.textContent = info ? info.preview : '';
+  }
+  async function preparePlaylistShare(st, seq) {
+    const name = pdNameOf(st);
+    const tracks = pdGetIds(st).map(getTrack).filter(Boolean);
+    const payload = buildPlaylistSharePayload(name, tracks);
+    const cache = { loading: true, url: '', fallbackText: '', kind: '', shareable: payload.tracks.length, total: tracks.length };
+    state._sharePlaylistCache = cache;
+    refreshSharePreview();
+    if (!payload.tracks.length) {
+      if (state._sharePrepSeq === seq) {
+        cache.loading = false; cache.fallbackText = buildFullPlaylistShareText(name, tracks); cache.kind = 'text';
+        refreshSharePreview();
+      }
+      return;
+    }
+    let up = null;
+    try { up = await uploadPlaylistSharePayload(payload); } catch (_) { up = null; }
+    if (state._sharePrepSeq !== seq) return;
+    cache.loading = false;
+    if (up && up.link) { cache.url = up.link; cache.kind = up.kind || 'short'; }
+    else { cache.fallbackText = buildFullPlaylistShareText(name, tracks); cache.kind = 'text'; }
+    // 本地跳过不可分享的本地音乐时给出提示（远程/B站曲目全部包含）
+    if (payload.tracks.length < tracks.length) cache.skippedLocal = tracks.length - payload.tracks.length;
+    refreshSharePreview();
+  }
+  async function ensurePlaylistShareReady() {
+    if (state._shareKind !== 'playlist' || !state._sharePlaylist) return;
+    const cache = state._sharePlaylistCache;
+    if (cache && !cache.loading && (cache.url || cache.fallbackText)) return;
+    if (state._sharePrepPromise) { try { await state._sharePrepPromise; } catch (_) {} }
+    const c2 = state._sharePlaylistCache;
+    if (c2 && !c2.loading && (c2.url || c2.fallbackText)) return;
+    const seq = (state._sharePrepSeq = (state._sharePrepSeq || 0) + 1);
+    state._sharePrepPromise = preparePlaylistShare(state._sharePlaylist, seq).catch(() => {
+      if (state._sharePrepSeq === seq) {
+        const st = state._sharePlaylist; if (!st) return;
+        const tracks = pdGetIds(st).map(getTrack).filter(Boolean);
+        state._sharePlaylistCache = { loading: false, url: '', fallbackText: buildFullPlaylistShareText(pdNameOf(st), tracks), kind: 'text' };
+        refreshSharePreview();
+      }
+    });
+    try { await state._sharePrepPromise; } catch (_) {}
+  }
   function openShareSheet() {
     const track = getTrack(state.currentTrackId);
     if (!track) { toast('还没有歌曲可以分享'); return; }
     state._shareKind = 'track';
     state._shareTrackId = track.id;
     state._sharePlaylist = null;
-    const info = getShareInfo();
+    state._sharePlaylistCache = null;
+    state._sharePrepPromise = null;
+    state._sharePrepSeq = (state._sharePrepSeq || 0) + 1;
     if (el.share_title) el.share_title.textContent = '分享给';
-    if (el.share_link_preview) el.share_link_preview.textContent = info ? info.preview : '';
+    refreshSharePreview();
     openModal('modal-share');
   }
   function openPlaylistShareSheet() {
@@ -4300,9 +4745,11 @@
     if (!tracks.length) { toast('歌单还是空的，先添加歌曲再分享'); return; }
     state._shareKind = 'playlist';
     state._sharePlaylist = { type: st.type, id: st.id || null };
-    const info = getShareInfo();
+    const seq = (state._sharePrepSeq = (state._sharePrepSeq || 0) + 1);
+    state._sharePlaylistCache = { loading: true, url: '', fallbackText: '', kind: '' };
+    state._sharePrepPromise = preparePlaylistShare(state._sharePlaylist, seq).catch(() => {});
     if (el.share_title) el.share_title.textContent = '分享歌单给';
-    if (el.share_link_preview) el.share_link_preview.textContent = info ? info.preview : '';
+    refreshSharePreview();
     openModal('modal-share');
   }
   async function copyToClipboard(text) {
@@ -4324,16 +4771,22 @@
     } catch (_) { return false; }
   }
   async function doShareCopy() {
+    if (state._shareKind === 'playlist') {
+      const c0 = state._sharePlaylistCache;
+      if (!c0 || c0.loading) toast('正在生成歌单短链接…');
+      await ensurePlaylistShareReady();
+    }
     const info = getShareInfo();
-    if (!info) return;
+    if (!info || !info.text) { toast('分享内容还在生成，请稍后再点一次'); return; }
     const ok = await copyToClipboard(info.text);
     closeModal('modal-share');
-    if (info.kind === 'playlist') toast(ok ? '已复制歌单内容，发给朋友就能导入收听' : '复制失败，请长按复制');
+    if (info.kind === 'playlist') toast(ok ? (info.link ? '已复制歌单短链接，发给朋友打开或粘贴到「我的 → 导入」即可' : '已复制完整歌单内容，发给朋友就能导入收听') : '复制失败，请长按复制');
     else toast(ok ? '已复制链接，发给朋友就能听' : '复制失败，请长按复制');
   }
-  function doShareTo(pkg, appName) {
+  async function doShareTo(pkg, appName) {
+    if (state._shareKind === 'playlist') await ensurePlaylistShareReady();
     const info = getShareInfo();
-    if (!info) return;
+    if (!info || !info.text) { toast('分享内容还在生成，请稍后再点一次'); return; }
     const text = info.text;
     const title = info.title || '随听音乐';
     const copyFallback = () => copyToClipboard(text).then((ok) => toast(ok ? ('已复制分享内容，打开' + appName + '粘贴给好友就能看') : '复制失败，请长按复制'));
@@ -4513,15 +4966,21 @@
     const opt = feedSourceOption(id);
     if ((state.settings.feedPlatform || 'qishui') === opt.id) { closeModal('modal-feed-source'); return; }
     state.settings.feedPlatform = opt.id;
-    state.feedPools.pop = [];
-    state.feedIndex.pop = 0;
-    state.feedPoolAt.pop = 0;
-    state.feedUsedKws.pop = [];
+    // V1.5.10：平台比例对所有随听分类生效（默认 / 熟悉 / 新鲜 / 打游戏 / 动感健身 / 日语），切换后全部重建；视频分类固定汽水视频不动
+    FEED_MODE_KEYS.forEach((m) => {
+      if (m === 'video') return;
+      state.feedPools[m] = [];
+      state.feedIndex[m] = 0;
+      state.feedPoolAt[m] = 0;
+      state.feedUsedKws[m] = [];
+      if (state._feedNoMoreAt) delete state._feedNoMoreAt[m];
+    });
     schedulePersist();
     if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
     closeModal('modal-feed-source');
-    toast(opt.id === 'qishui' ? '默认模式已切换为「汽水音乐」个性化发现' : ('默认模式已切换为「' + opt.name + '」官方推荐'));
-    if (state.feedMode === 'pop') loadFeedBatch('pop', { refresh: true, autoplay: true });
+    toast('已切换为「' + opt.name + '」· 各随听分类按 70% 比例优先推荐');
+    if (state.feedMode === 'video') return;
+    if (state.view === 'feed') { renderFeed(); loadFeedBatch(state.feedMode, { refresh: true, autoplay: true }); }
   }
   function onLikesBgPicked(e) {
     const file = e.target.files && e.target.files[0];
@@ -6034,12 +6493,19 @@
     const trimmed = String(rawInput || '').trim();
     if (!trimmed) return { mode: 'empty' };
     const lines = trimmed.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    // V1.5.10：随听自己的歌单分享链接（https://miaomiao6163.github.io/suiting-music/#p=短码 或 #pd=压缩包）
+    const shareHash = trimmed.match(/#(p|pd)=([A-Za-z0-9_\-]+)/i);
+    if (shareHash && (/suiting-music|github\.io\/suiting-music|localhost|127\.0\.0\.1|suiting\.test/i.test(trimmed) || /^#(?:p|pd)=/i.test(trimmed))) {
+      return { mode: 'suiting_share', sub: shareHash[1].toLowerCase() === 'pd' ? 'inline' : 'id', id: shareHash[2] };
+    }
     let urlMatch = trimmed.match(/https?:\/\/[^\s<>"']+/i);
     if (urlMatch) {
       let url = urlMatch[0].replace(/[),.;!?，。；！？】》」]+$/, '');
       // 复制文案里链接常直接跟着中文（没空格）→ 截掉中文部分
       url = url.replace(/[\u3000-\u9fff\uff00-\uffef【】《》「」『』].*$/, '');
       url = url.replace(/[@#]+$/, '').replace(/[),.;!?@，。；！？、]+$/, '');
+      const dp = url.match(/^https?:\/\/dpaste\.com\/([A-Za-z0-9]{4,})(?:\.txt)?\/?(?:[?#].*)?$/i);
+      if (dp) return { mode: 'suiting_share', sub: 'id', id: dp[1] };
       if (/163cn\.tv|c6\.y\.qq\.com|qishui\.douyin\.com\/s\/|v\.douyin\.com|iesdouyin\.com|douyin\.com\/s\//i.test(url)) return { mode: 'short_url', url };
       if (/163\.com|music\.163\.com/i.test(url)) {
         const m = url.match(/[?&#/]id=(\d+)/i) || url.match(/\/playlist\/(\d+)/i);
@@ -6205,9 +6671,12 @@
   async function parseTextTracks(lines, setStatus) {
     const out = [];
     const seen = new Set();
-    for (let i = 0; i < lines.length && out.length < 60; i++) {
+    // V1.5.10：取消 60 首上限（旧版超过 60 首就静默停止，导致 210 首歌单只导入 60 多首）；并跳过分享文案里的标题/说明行
+    const maxLines = Math.min(lines.length, 3000);
+    for (let i = 0; i < maxLines && out.length < 3000; i++) {
       const raw = lines[i].replace(/^\d+\s*[.、)\]]\s*/, '').trim();
       if (!raw) continue;
+      if (/^…+\s*[（(]还有\s*\d+\s*首[）)]$/.test(raw) || /^——.*复制这段文字/.test(raw) || /^我在随听音乐分享歌单/.test(raw) || /^（空歌单）$/.test(raw) || /^歌单｜/.test(raw)) continue;
       if (setStatus) setStatus('正在匹配 ' + (i + 1) + ' / ' + lines.length + '：' + raw.slice(0, 22));
       let title = raw, artist = '';
       const parts = raw.split(/\s*[-—–|]\s*/);
@@ -6302,6 +6771,16 @@
   async function parseImportInput(rawInput, setStatus) {
     let target = detectShareTarget(rawInput);
     if (target.mode === 'empty') throw new Error('请先粘贴歌单链接或「歌名 - 歌手」列表');
+    if (target.mode === 'suiting_share') {
+      setStatus(target.sub === 'inline' ? '正在解压随听分享歌单…' : '正在读取随听分享歌单…');
+      let payload = null;
+      if (target.sub === 'inline') payload = await gunzipFromB64Url(target.id);
+      else payload = await fetchSharedPlaylistPayloadById(target.id);
+      const sharedTracks = tracksFromSharePayload(payload);
+      if (!sharedTracks.length) throw new Error('分享歌单里没有可导入的曲目');
+      setStatus('已读取分享歌单「' + (payload.name || '歌单') + '」（' + sharedTracks.length + ' 首）');
+      return sharedTracks;
+    }
     if (target.mode === 'short_url') {
       setStatus('正在展开短链接…');
       const ex = await expandShortUrl(target.url);
@@ -7722,6 +8201,28 @@
     } finally { _clipChecking = false; }
   }
 
+  // V1.5.10：好友点开随听歌单短链接（#p=短码 / #pd=压缩包）时，直接打开导入弹窗并预填链接
+  function openSharedPlaylistFromHash() {
+    try {
+      const m = String(location.hash || '').match(/^#(p|pd)=([A-Za-z0-9_\-]+)/i);
+      if (!m) return;
+      const link = location.href;
+      if (!el.modal_import || !el.import_input) return;
+      el.import_input.value = '';
+      if (el.import_new_name) el.import_new_name.value = '';
+      if (el.import_status) el.import_status.textContent = '';
+      const allowMp4 = !!window.AndroidNative && !(window.SuiTingPlatform && window.SuiTingPlatform.isWeb);
+      const mp4Row = el.import_pick_mp4 && el.import_pick_mp4.parentElement;
+      if (mp4Row) mp4Row.classList.toggle('hidden', !allowMp4);
+      if (!allowMp4) { state._importMp4Files = []; if (el.import_mp4_input) el.import_mp4_input.value = ''; if (el.import_mp4_list) { el.import_mp4_list.classList.add('hidden'); el.import_mp4_list.innerHTML = ''; } }
+      fillImportTargetOptions();
+      openModal('modal-import');
+      el.import_input.value = link;
+      if (el.import_status) el.import_status.textContent = '已打开好友分享的随听歌单，选择「导入到」后点「开始导入」';
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+    } catch (_) {}
+  }
+
   function boot() {
     cacheEls();
     loadState();
@@ -7772,6 +8273,7 @@
     restoreCurrentUI();
     renderMine();
     refreshSearchInputUI();
+    setTimeout(() => { try { openSharedPlaylistFromHash(); } catch (_) {} }, 1050);
     hydrateLocalMedia();   // V1.0.10：回填已导入的本地 MP4（IndexedDB）
     try { hydrateBiliCache(); } catch (_) {}   // V1.5.3：回填 B 站音频本地缓存
 
