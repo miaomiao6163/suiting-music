@@ -1843,16 +1843,22 @@
   async function fetchPlatformCatalog(source, force, opts) {
     source = normalizeFeedSource(source);
     const skipPersonalized = !!(opts && opts.skipPersonalized);
+    let personalizedRows = [];
     if (source === 'qishui' && !skipPersonalized) {
       try {
         const rows = await fetchPersonalizedCatalog(force);
-        if (rows && rows.length >= 6) return rows;
+        if (rows && rows.length >= 6) {
+          // V1.5.11：非强制刷新保持默认流优先用个性化歌单；强制刷新（旧直链过期）时和官方曲库合并，
+          // 否则旧池里的非个性化曲目找不到刷新地址会掉进慢速网络解析，出现「正在加载音源…」和跨源换台。
+          if (!force) return rows;
+          personalizedRows = rows;
+        }
       } catch (_) {}
     }
     const file = PLATFORM_FEED_FILES[source];
     if (!file) return [];
     const c = _platformFeedCache[source];
-    if (!force && c && (Date.now() - c.at < 2 * 60 * 1000)) return c.rows;
+    if (!force && c && (Date.now() - c.at < 2 * 60 * 1000) && !personalizedRows.length) return c.rows;
     const v = Math.floor(Date.now() / 300000);
     // V1.5.10：安卓 App 资源包里没有这些同源 JSON，改从线上 Pages 读取；网页版仍读同源文件
     let feedUrl = file;
@@ -1860,28 +1866,45 @@
       const P = window.SuiTingPlatform || {};
       if (!P.isWeb) feedUrl = 'https://miaomiao6163.github.io/suiting-music/' + String(file).replace(/^\.\//, '');
     } catch (_) {}
-    const res = await fetch(feedUrl + (feedUrl.indexOf('?') >= 0 ? '&' : '?') + 'v=' + v, { cache: 'no-store' });
-    if (!res || !res.ok) throw new Error('FEED_HTTP_' + (res && res.status));
-    const j = await res.json();
-    const now = Math.floor(Date.now() / 1000);
-    const rows = [];
-    ((j && j.tracks) || []).forEach((t) => {
-      if (!t || !t.id || !t.audioUrl) return;
-      const exp = Number(t.expireAt) || 0;
-      if (exp && exp <= now + 30) return;
-      const sid = String(t.sourceId || t.id);
-      const meta = { qsExpireAt: exp, feedExpireAt: exp, qsStyles: Array.isArray(t.styles) ? t.styles.slice() : [] };
-      if (source === 'qishui') meta.trackId = sid;
-      if (source === 'netease') meta.urlId = sid;
-      if (source === 'qq') meta.mid = sid;
-      rows.push({
-        source: source, sourceId: sid, title: t.title || '未知曲目',
-        artist: t.artist || '未知歌手', album: t.album || '', coverUrl: t.coverUrl || '',
-        duration: Number(t.duration) || 0, audioUrl: t.audioUrl, qualityTag: t.qualityTag || '高音质',
-        preview: false, meta: meta
+    let rows = [];
+    try {
+      const res = await fetch(feedUrl + (feedUrl.indexOf('?') >= 0 ? '&' : '?') + 'v=' + v, { cache: 'no-store' });
+      if (!res || !res.ok) throw new Error('FEED_HTTP_' + (res && res.status));
+      const j = await res.json();
+      const now = Math.floor(Date.now() / 1000);
+      ((j && j.tracks) || []).forEach((t) => {
+        if (!t || !t.id || !t.audioUrl) return;
+        // V1.5.11：过期快照也保留曲目（解析阶段会刷新直链或走官方解析），避免网易云/QQ 整点刷新的几分钟空窗期
+        // 被误判成空曲库而悄悄回退到汽水，导致设置里换了平台却不生效。
+        const exp = Number(t.expireAt) || 0;
+        const sid = String(t.sourceId || t.id);
+        const meta = { qsExpireAt: exp, feedExpireAt: exp, qsStyles: Array.isArray(t.styles) ? t.styles.slice() : [] };
+        if (source === 'qishui') meta.trackId = sid;
+        if (source === 'netease') meta.urlId = sid;
+        if (source === 'qq') meta.mid = sid;
+        rows.push({
+          source: source, sourceId: sid, title: t.title || '未知曲目',
+          artist: t.artist || '未知歌手', album: t.album || '', coverUrl: t.coverUrl || '',
+          duration: Number(t.duration) || 0, audioUrl: t.audioUrl, qualityTag: t.qualityTag || '高音质',
+          preview: false, meta: meta
+        });
       });
-    });
-    _platformFeedCache[source] = { at: Date.now(), rows };
+    } catch (_) {
+      if (c && Array.isArray(c.rows)) rows = c.rows;
+    }
+    if (personalizedRows.length) {
+      const seen = new Set();
+      const merged = [];
+      personalizedRows.concat(rows).forEach((r) => {
+        if (!r) return;
+        const k = String(r.source || 'qishui') + ':' + String(r.sourceId || '');
+        if (seen.has(k)) return;
+        seen.add(k);
+        merged.push(r);
+      });
+      rows = merged;
+    }
+    if (rows.length) _platformFeedCache[source] = { at: Date.now(), rows: rows };
     return rows;
   }
   async function fetchQishuiCatalog(force) { return fetchPlatformCatalog('qishui', force); }
@@ -1917,6 +1940,8 @@
   // 解析一个候选音源 → 可播放直链
   async function resolveCandidate(cand, quality) {
     if (!cand) return null;
+    // V1.5.11：酷我/酷狗候选容易出现「登录状态已过期，请重新登录」类失效，播放层不再解析这两个源，统一走汽水/网易云/QQ
+    if (cand.source === 'kuwo' || cand.source === 'kugou') return null;
     // 官方推荐流静态快照（汽水/网易云/QQ）：优先用已验证直链；过期时刷新目录再取新直链
     if (cand.audioUrl) {
       const exp = Number((cand.meta && (cand.meta.feedExpireAt || cand.meta.qsExpireAt)) || 0);
@@ -1979,15 +2004,20 @@
 
   // 跨源扩展同曲候选（用于：从某源导入/搜索到的歌播放失败，或只有试听，自动找其它源完整版）
   // 支持同源不同 sourceId（原候选坏了换该源另一条），酷狗解析已失效不再浪费时间
-  async function expandCandidates(track, excludeSources, limit) {
+  async function expandCandidates(track, excludeSources, limit, opts) {
     const out = [];
     const seen = new Set();
     // V1.5.4：B 站导入的音频不允许跨源扩展（否则会被汽水 30/60 秒试听顶替）
     if (track && (track.bili || track.source === 'bilibili' || (track.candidates || []).some(c => c && c.source === 'bilibili'))) return out;
-    (track.candidates || []).forEach(c => { if (c && c.sourceId) seen.add(c.source + ':' + c.sourceId); });
-    const badSrc = (excludeSources || []).concat(['kugou']);
-    // 公开网页版只有 QQ 接口支持跨域，扩展候选时也只搜 QQ，避免无效请求拖慢播放
-    const srcList = isPublicWebOrigin() ? ['qq'] : SOURCE_ORDER.filter(s => !badSrc.includes(s));
+    const existing = (track && Array.isArray(track.candidates)) ? track.candidates : [];
+    existing.forEach(c => { if (c && c.sourceId) seen.add(c.source + ':' + c.sourceId); });
+    // V1.5.11：酷我/酷狗授权易过期且会返回登录提示，自动兜底彻底不再调用；扩展顺序跟随设置页选中的平台
+    const badSrc = (excludeSources || []).concat(['kugou', 'kuwo']);
+    const allow = (opts && Array.isArray(opts.sources)) ? opts.sources : null;
+    let srcList = allow
+      ? allow.filter((s) => s && !badSrc.includes(s))
+      : (isPublicWebOrigin() ? ['qishui', 'netease', 'qq'] : SOURCE_ORDER.filter(s => !badSrc.includes(s)));
+    srcList = srcList.filter((s, i) => srcList.indexOf(s) === i && FEED_SOURCES.indexOf(s) >= 0);
     if (!srcList.length) return out;
     const artist = String(track.artist || '').split(/[\/,&、，]|feat\.?/i)[0].trim();
     const hasArtist = !!artist && artist !== '未知歌手';
@@ -2016,10 +2046,21 @@
         tasks.push(searchSource(src, q, qi < 2 ? 8 : 5).catch(() => []));
       });
     });
-    const results = await Promise.all(tasks);
+    // V1.5.11：先并行匹配一次静态完整曲库（汽水/网易云/QQ，带新鲜直链），旧歌单/喜欢里的失效酷我曲目
+    // 可以在网页版不用等慢搜索，直接优先换成汽水完整版；搜索作为补充继续并行跑。
+    const catalogTasks = srcList.map((src) => {
+      try {
+        if (typeof fetchPlatformCatalog !== 'function') return Promise.resolve([]);
+        return fetchPlatformCatalog(src, false, src === 'qishui' ? { skipPersonalized: true } : undefined).catch(() => []);
+      } catch (_) { return Promise.resolve([]); }
+    });
+    const settled = await Promise.all([Promise.all(tasks), Promise.all(catalogTasks)]);
+    const results = settled[0] || [];
+    const catalogResults = settled[1] || [];
     const matched = [];
-    results.flat().forEach(c => {
+    const considerCandidate = (c, fromCatalog) => {
       if (!c || !c.title) return;
+      if (badSrc.includes(c.source)) return;
       const m = matchSameTrack(track, c);
       if (!m.ok) return;
       if (c.sourceId) {
@@ -2027,10 +2068,13 @@
         if (seen.has(k)) return;
         seen.add(k);
       }
-      matched.push({ c, m });
-    });
-    matched.sort((a, b) => (b.m.score - a.m.score)
-      || (SOURCE_ORDER.indexOf(a.c.source) - SOURCE_ORDER.indexOf(b.c.source))
+      matched.push({ c: c, m: m, fromCatalog: !!fromCatalog });
+    };
+    catalogResults.forEach((rows) => { (rows || []).forEach((c) => considerCandidate(c, true)); });
+    results.flat().forEach((c) => considerCandidate(c, false));
+    matched.sort((a, b) => (srcList.indexOf(a.c.source) - srcList.indexOf(b.c.source))
+      || (b.m.score - a.m.score)
+      || ((b.fromCatalog ? 1 : 0) - (a.fromCatalog ? 1 : 0))
       || ((a.m.durationDiff || 0) - (b.m.durationDiff || 0)));
     matched.forEach(x => out.push(x.c));
     return out.slice(0, limit || 12);

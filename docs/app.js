@@ -1,5 +1,5 @@
 /* ==========================================================================
-   随听音乐 V1.5.10 · app.js（歌词/音源版本隔离 + 自动音轨同步阈值校准 + Folia 风格四主题歌词舞台）
+   随听音乐 V1.5.11 · app.js（歌词/音源版本隔离 + 自动音轨同步阈值校准 + Folia 风格四主题歌词舞台）
    - 随听：抖音式上下滑刷歌（默认 / 熟悉 / 新鲜 + 打游戏 / 动感健身 / 日语 / 视频），
      默认汽水流按歌单个性化推荐相似新歌并混入汽水视频音乐；视频模式只刷视频音乐
    - 搜索：音源分类（全部 / 汽水 / 网易云 / QQ / 酷我 / 酷狗）、热门搜索 + 各源热歌榜
@@ -14,8 +14,8 @@
   if (!S) { console.error('[随听音乐] sources.js 未加载'); return; }
 
   // V1.0.18：当前版本 & 更新检测（多源多线程高速下载 + 放到后台继续听歌 + 通知栏进度 + 自动安装）
-  const APP_VERSION = '1.5.10';
-  const APP_VERSION_CODE = 10510;
+  const APP_VERSION = '1.5.11';
+  const APP_VERSION_CODE = 10511;
   const UPDATE_REPO = 'miaomiao6163/suiting-music';
   const UPDATE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
   const UPDATE_PAGE_URL = 'https://github.com/' + UPDATE_REPO + '/releases/latest';
@@ -211,7 +211,7 @@
   ];
   function feedSourceSubText(opt) {
     if (!opt) return '';
-    return opt.id === 'qishui' ? '当前：汽水音乐 · 各分类 70% 优先推荐（按你的歌单）' : ('当前：' + opt.name + ' · 各分类 70% 优先推荐');
+    return opt.id === 'qishui' ? '当前：汽水音乐 · 全部分类优先使用汽水完整音源（按你的歌单）' : ('当前：' + opt.name + ' · 全部分类优先使用' + opt.name);
   }
   function feedSourceOption(id) {
     const safe = (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(id) : (String(id || 'qishui') === 'netease' || String(id || 'qishui') === 'qq' ? String(id) : 'qishui');
@@ -706,6 +706,60 @@
       createdAt: p.createdAt || Date.now()
     };
   }
+  // V1.5.11：统一清理历史曲目里的酷我/酷狗候选（登录态易过期），后续播放按设置页选中的平台重新找有效音源
+  const DEAD_PLAY_SOURCES = ['kuwo', 'kugou'];
+  function sanitizeDeadSourceTracks() {
+    const remote = state.remote || {};
+    const badIds = new Set();
+    let changed = 0;
+    Object.keys(remote).forEach((id) => {
+      const t = remote[id];
+      if (!t || t.isLocal) return;
+      // 历史搜索/导入若把「酷我登录状态已过期…」之类的接口报错文案当成歌曲存进来，直接清掉
+      try {
+        if (S.isBadSourceText && (S.isBadSourceText(t.title || '') || S.isBadSourceText(t.artist || ''))) {
+          badIds.add(id);
+          delete remote[id];
+          return;
+        }
+      } catch (_) {}
+      if (t.isVideo || t.bili || t.source === 'bilibili') return;
+      if (!Array.isArray(t.candidates) || !t.candidates.length) return;
+      const valid = t.candidates.filter((c) => c && !DEAD_PLAY_SOURCES.includes(c.source));
+      if (valid.length === t.candidates.length) return;
+      t.candidates = valid;
+      if (DEAD_PLAY_SOURCES.includes(t.source) || !valid.some((c) => c && c.source === t.source)) {
+        const first = valid[0];
+        if (first) {
+          t.source = first.source;
+          t.sourceName = S.SOURCE_LABELS[first.source] || first.source;
+        } else {
+          t.source = '';
+          t.sourceName = '';
+        }
+        t.audioUrl = '';
+        t.qualityTag = '';
+        t.preview = false;
+        t._resolvedAt = 0;
+        t._qualityWant = '';
+      }
+      t.activeCandidateIndex = 0;
+      changed++;
+    });
+    if (badIds.size) {
+      const keep = (id) => !badIds.has(id);
+      state.favorites = (state.favorites || []).filter(keep);
+      state.history = (state.history || []).filter(keep);
+      state.queue = (state.queue || []).filter(keep);
+      (state.playlists || []).forEach((pl) => { if (pl && Array.isArray(pl.trackIds)) pl.trackIds = pl.trackIds.filter(keep); });
+      Object.keys(state.feedPools || {}).forEach((m) => {
+        if (Array.isArray(state.feedPools[m])) state.feedPools[m] = state.feedPools[m].filter(keep);
+      });
+      if (state.currentTrackId && badIds.has(state.currentTrackId)) state.currentTrackId = null;
+      changed += badIds.size;
+    }
+    return changed;
+  }
   function loadState() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (_) {}
@@ -746,6 +800,7 @@
       if (Array.isArray(raw.playlists)) state.playlists = raw.playlists.map(normalizePlaylist).filter(Boolean);
       if (Array.isArray(raw.history)) state.history = raw.history.map((h) => (typeof h === 'string' ? h : (h && h.id))).filter(Boolean);
       if (raw.remote && typeof raw.remote === 'object') state.remote = raw.remote;
+      try { sanitizeDeadSourceTracks(); } catch (_) {}
       if (Array.isArray(raw.blocked)) state.blocked = raw.blocked.filter(Boolean);
       if (raw.taste && typeof raw.taste === 'object') state.taste = { artists: raw.taste.artists || {}, titles: raw.taste.titles || {}, sourcePlays: raw.taste.sourcePlays || {} };
       if (Number(raw.v) < 113) {
@@ -773,15 +828,18 @@
       }
       if (raw.settings && typeof raw.settings === 'object') state.settings = { likesBg: normalizeBgSetting(raw.settings.likesBg), speed: normalizeSpeed(raw.settings.speed), feedPlatform: (window.SuitingSources && window.SuitingSources.normalizeFeedSource) ? window.SuitingSources.normalizeFeedSource(raw.settings.feedPlatform) : (['qishui', 'netease', 'qq'].includes(raw.settings.feedPlatform) ? raw.settings.feedPlatform : 'qishui') };
       // V1.5.10：旧版把熟悉/新鲜/打游戏/动感健身/日语都缓存成了纯 QQ 不可播歌单（会无限跳歌加载），升级后清空这些池立即按选中平台重建；默认与视频池保留
-      if (Number(raw.feedModeFix || 0) < 1) {
+      if (Number(raw.feedModeFix || 0) < 2) {
+        // V1.5.11：清掉 V1.5.10 混入的 30% 非选中平台曲目，重建为选中平台尽量填满的纯优先源池；
+        // 同时把喜欢/歌单/队列里残留的酷我/酷狗旧候选清理掉，避免再弹登录过期、乱跳源。
         ['familiar', 'fresh', 'game', 'fit', 'jp'].forEach((m) => {
           state.feedPools[m] = [];
           state.feedIndex[m] = 0;
           state.feedPoolAt[m] = 0;
           state.feedUsedKws[m] = [];
         });
+        try { sanitizeDeadSourceTracks(); } catch (_) {}
       }
-      state.feedModeFix = 1;
+      state.feedModeFix = 2;
       if (Array.isArray(raw.searchHistory)) state.searchHistory = raw.searchHistory.filter(Boolean).slice(0, 12);
       if (Array.isArray(raw.queue)) state.queue = raw.queue.filter(Boolean);
       state.queueIndex = Number.isInteger(raw.queueIndex) ? raw.queueIndex : -1;
@@ -789,11 +847,12 @@
       if (typeof raw.currentTime === 'number' && raw.currentTime > 0) state._resumeTime = raw.currentTime;
       // V1.1.7：主存储如果少了「我的喜欢 / 歌单」或缺失曲目详情，从核心备份自动补回
       const restoredCore = applyCoreBackup(coreBackup, { full: false });
-      if (restoredCore) { try { schedulePersist(); } catch (_) {} }
+      if (restoredCore) { try { sanitizeDeadSourceTracks(); } catch (_) {} try { schedulePersist(); } catch (_) {} }
       return;
     }
     // V1.1.7：主存储完全丢失（覆盖安装 / WebView 数据被清）时，优先从核心备份恢复
     if (coreBackup && applyCoreBackup(coreBackup, { full: true })) {
+      try { sanitizeDeadSourceTracks(); } catch (_) {}
       try { schedulePersist(); } catch (_) {}
       return;
     }
@@ -1073,7 +1132,7 @@
       resolvingShowTimer = setTimeout(() => {
         resolvingShowTimer = 0;
         if (state._resolving) { state._resolvingVisible = true; updateFeedLoadingUI(); }
-      }, 350);
+      }, 850);
     } else {
       state._resolvingVisible = false;
       updateFeedLoadingUI();
@@ -1157,17 +1216,28 @@
     return true;
   }
 
+  // V1.5.11：所有模式/搜索/喜欢的播放解析都优先跟随设置页选中的平台；酷我/酷狗彻底不参与自动解析
+  function playbackSourceOrder() {
+    const primary = feedModePrimarySource();
+    const out = [];
+    [primary, 'qishui', 'netease', 'qq'].forEach((src) => {
+      if (src && out.indexOf(src) < 0) out.push(src);
+    });
+    return out;
+  }
+
   async function resolveTrack(track, token) {
-    if (!track || !Array.isArray(track.candidates) || !track.candidates.length) return null;
+    if (!track || track.isLocal) return null;
     // V1.5.4：B 站导入的曲目永远只用 B 站音频，绝不因为失败/过期被汽水 30s 试听或其它音源顶替
-    const isBiliTrack = !!(track.bili || track.source === 'bilibili' || track.candidates.some((c) => c && c.source === 'bilibili'));
+    const isBiliTrack = !!(track.bili || track.source === 'bilibili' || (Array.isArray(track.candidates) && track.candidates.some((c) => c && c.source === 'bilibili')));
+    if (!Array.isArray(track.candidates)) track.candidates = [];
+    if (isBiliTrack && !track.candidates.length) return null;
+    const prefOrder = playbackSourceOrder();
     const usableCands = isBiliTrack
       ? track.candidates.filter((c) => c && c.source === 'bilibili')
-      : track.candidates;
-    if (!usableCands.length) return null;
+      : track.candidates.filter((c) => c && !DEAD_PLAY_SOURCES.includes(c.source) && prefOrder.indexOf(c.source) >= 0);
     const order = usableCands.map((c, i) => ({ c, i }))
-      .sort((a, b) => (S.SOURCE_ORDER.indexOf(a.c.source) - S.SOURCE_ORDER.indexOf(b.c.source)) || (a.i - b.i));
-    let previewFallback = null;
+      .sort((a, b) => (prefOrder.indexOf(a.c.source) - prefOrder.indexOf(b.c.source)) || (a.i - b.i));
     const sameTrack = (cand) => {
       if (!cand) return false;
       if (typeof S.matchSameTrack !== 'function') return true;
@@ -1176,6 +1246,7 @@
     };
     const tryOne = async (cand) => {
       if (!cand || cand._bad) return null;
+      if (DEAD_PLAY_SOURCES.includes(cand.source)) return null;
       if (cand.source === 'bilibili' && cand.meta && cand.meta.bvid && cand.meta.cid) {
         const at = Number(cand.meta.urlAt || 0);
         if (!cand.audioUrl || !at || (Date.now() - at > 20 * 60 * 1000)) {
@@ -1210,10 +1281,11 @@
         return null;
       }
       // 试听识别：接口标记 preview，或解析出的实际时长明显短于原曲（避免把 30/60 秒试听当完整版）
+      // V1.5.11：宁可静默跳过也不播放试听版，等下一首完整版
       const td = Number(track.duration) || 0;
       const rd = Number(r.duration) || 0;
       const streamPreview = !!r.preview || (td > 0 && rd > 0 && Math.abs(td - rd) > 8);
-      if (streamPreview) { if (!previewFallback) previewFallback = { cand, r }; return null; }
+      if (streamPreview) return null;
       return applyResolution(track, cand, r);
     };
     for (let k = 0; k < order.length; k++) {
@@ -1225,16 +1297,17 @@
       if (token !== playToken) return null;
       if (ok) return ok;
     }
-    // 候选源都失败 → 跨源 / 同源扩展同曲（严格同曲过滤，不允许翻唱/伴奏/Live/DJ 混入）
+    // 候选源都失败/候选只有酷我酷狗 → 按选中平台优先顺序跨源扩展同曲（严格同曲过滤，不允许翻唱/伴奏/Live/DJ 混入）
     // V1.5.4：B 站音频失败时不跨源，宁可不播也不拿汽水试听顶替
     if (isBiliTrack) return null;
     try {
-      const added = await S.expandCandidates(track);
+      const added = await S.expandCandidates(track, [], 12, { sources: prefOrder });
       if (token !== playToken) return null;
       for (let k = 0; k < added.length; k++) {
         const c = added[k];
-        if (!c || !sameTrack(c)) continue;
-        if (track.candidates.some((x) => x.source === c.source && String(x.sourceId) === String(c.sourceId))) continue;
+        if (!c || DEAD_PLAY_SOURCES.includes(c.source) || !sameTrack(c)) continue;
+        if (prefOrder.indexOf(c.source) < 0) continue;
+        if (track.candidates.some((x) => x && x.source === c.source && String(x.sourceId) === String(c.sourceId))) continue;
         track.candidates.push(c);
         const r = await tryOne(c);
         if (token !== playToken) return null;
@@ -1243,7 +1316,6 @@
         if (ok) return ok;
       }
     } catch (_) {}
-    if (previewFallback) return applyResolution(track, previewFallback.cand, previewFallback.r);
     return null;
   }
 
@@ -2751,17 +2823,10 @@
     const s = takeUnique(secondaryRows);
     if (!p.length) return s.slice(0, total);
     if (!s.length) return p.slice(0, total);
-    let pTarget = Math.min(p.length, Math.round(total * ratio));
-    let sTarget = Math.min(s.length, total - pTarget);
-    if (pTarget + sTarget < total) pTarget = Math.min(p.length, total - sTarget);
-    let pi = 0, si = 0, out = [], acc = 0.35;
-    while (out.length < total && (pi < pTarget || si < sTarget)) {
-      if (pi >= pTarget) { out.push(s[si++]); continue; }
-      if (si >= sTarget) { out.push(p[pi++]); continue; }
-      acc += ratio;
-      if (acc >= 0.999999) { out.push(p[pi++]); acc -= 1; } else out.push(s[si++]);
-    }
-    return out;
+    // V1.5.11：选中平台能抓到足够完整曲目时就优先全部用它（至少 70%，通常 100%），
+    // 只有选中平台曲库不足时才用其它平台补齐，避免熟悉/新鲜等分类出现 QQ/酷我/网易云标签乱跳。
+    if (p.length >= total) return p.slice(0, total);
+    return p.slice(0, total).concat(s.slice(0, Math.max(0, total - p.length)));
   }
   async function fetchStaticModeFeedRows(mode, kws, maxItems, excludeIds) {
     const primarySrc = feedModePrimarySource();
@@ -2981,13 +3046,13 @@
         return;
       }
 
-      // V1.5.10：熟悉/新鲜/打游戏/动感健身/日语全部分类统一改用默认模式同款「完整音源曲库」逻辑：
-      // 按设置选中的平台占 70%（公开网页版读同源静态曲库，App 读线上曲库），其它平台分 30%，
-      // 过滤试听/preview 条目；不再只搜 QQ 导致整池 QQ 不可播、无限加载跳歌和 60s 试听。
+      // V1.5.10/V1.5.11：熟悉/新鲜/打游戏/动感健身/日语全部分类统一改用默认模式同款「完整音源曲库」逻辑：
+      // 优先全部使用设置选中的平台（公开网页版读同源静态曲库，App 读线上曲库），只有该平台曲库不足才用其它平台补齐，
+      // 过滤试听/preview 条目；不再只搜 QQ 或混入 30% 其它平台导致标签乱跳、无限加载和 60s 试听。
       {
         const src = feedModePrimarySource();
         const srcLabel = S.SOURCE_LABELS[src] || '推荐';
-        state._feedLoadingText = '正在按「' + srcLabel + '」70% 比例挑选「' + MODES[mode].name + '」…';
+        state._feedLoadingText = '正在按「' + srcLabel + '」优先挑选「' + MODES[mode].name + '」…';
         updateFeedLoadingUI();
         const seenForBatch = opts.refresh ? null : new Set(pool);
         let mixed = [];
@@ -4978,7 +5043,7 @@
     schedulePersist();
     if (el.settings_feed_source_sub) el.settings_feed_source_sub.textContent = feedSourceSubText(opt);
     closeModal('modal-feed-source');
-    toast('已切换为「' + opt.name + '」· 各随听分类按 70% 比例优先推荐');
+    toast('已切换为「' + opt.name + '」· 全部分类优先使用该平台音源');
     if (state.feedMode === 'video') return;
     if (state.view === 'feed') { renderFeed(); loadFeedBatch(state.feedMode, { refresh: true, autoplay: true }); }
   }
